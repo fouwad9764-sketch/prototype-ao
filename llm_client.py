@@ -29,8 +29,25 @@ SYSTEM_PROMPT = (
 )
 
 
-def nettoyer(texte: str) -> str:
+def texte_reponse(contenu) -> str:
+    """Le contenu renvoyé par Mistral : un texte, ou une liste de morceaux
+    (ex. [{"type": "thinking", …}, {"type": "text", "text": "…"}]) dont on garde le texte."""
+    if isinstance(contenu, str):
+        return contenu
+    if isinstance(contenu, list):
+        morceaux = []
+        for m in contenu:
+            if isinstance(m, str):
+                morceaux.append(m)
+            elif isinstance(m, dict) and m.get("type", "text") == "text":
+                morceaux.append(str(m.get("text") or ""))
+        return "".join(morceaux)
+    return "" if contenu is None else str(contenu)
+
+
+def nettoyer(texte) -> str:
     """Retire les balises ``` que le modèle ajoute parfois autour de sa réponse."""
+    texte = texte_reponse(texte)
     lignes = [l for l in texte.strip().splitlines() if not l.strip().startswith("```")]
     return "\n".join(lignes).strip()
 
