@@ -11,7 +11,7 @@ import importlib
 import streamlit as st
 from dotenv import load_dotenv
 
-import coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage
+import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille
 for _module in (export_word, extraction, llm_client, mail_client, matrice, prompts_ao, dossier_io, stockage,
                 qualification, devis, memoire, rendu, relances, controle, fiche_client, formulaires, depot,
                 coherence):
@@ -43,7 +43,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v16 (15/11/2026)"
+VERSION = "v17 (30/11/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -532,8 +532,9 @@ def envoyer_trace(destinataire: str, objet: str, corps: str, copie: str = "", pj
     return True
 
 
-t_accueil, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu = st.tabs(
-    [":material/dashboard: Mes dossiers", ":material/upload_file: Dossier", ":material/badge: Fiche client",
+t_accueil, t_clients, t_veille, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu = st.tabs(
+    [":material/dashboard: Mes dossiers", ":material/groups: Clients", ":material/radar: Veille",
+     ":material/upload_file: Dossier", ":material/badge: Fiche client",
      ":material/thumbs_up_down: Go/no-go",
      ":material/checklist: Exigences", ":material/table_chart: Matrice", ":material/assignment: Candidature",
      ":material/edit_document: Mémoire", ":material/inventory_2: Dépôt", ":material/download: Export", ":material/request_quote: Devis",
@@ -604,6 +605,180 @@ with t_accueil:
             if (avant["Statut"], avant["Date limite"]) != (apres["Statut"], apres["Date limite"]):
                 BASE.maj_suivi(avant["id"], apres["Statut"], apres["Date limite"] or "", QUI)
         st.caption(":material/edit: Statut et date limite modifiables directement dans le tableau.")
+
+# ---------- Clients : liste, import d'un tableau, mots-clés de veille ----------
+def clients_et_contenus() -> list:
+    """[{id, nom, contenu}] de tous les clients (contenu déchiffré)."""
+    return [{"id": c["id"], "nom": c["nom"], "contenu": BASE.lire_client(c["id"])} for c in BASE.clients()]
+
+
+def clients_pour_veille() -> list:
+    return [{"id": c["id"], "nom": c["nom"], "mots_cles": (c["contenu"].get("veille") or {}).get("mots_cles") or []}
+            for c in clients_et_contenus()]
+
+
+with t_clients:
+    entete("upload", "Importer un tableau de clients")
+    st.caption("Fichier .xlsx ou .csv, une ligne par client. Colonnes reconnues : Client, Statut des infos, "
+               "Activité, Contact, SIRET, Effectif, Zone d'intervention, Mots-clés de veille, Ce qui manque. "
+               "Rien n'est écrasé : une information déjà saisie dans l'appli est conservée.")
+    fichier_clients = st.file_uploader("Tableau des clients", type=["xlsx", "csv"], key="import_clients")
+    if fichier_clients and st.button("Importer les clients", icon=":material/group_add:", type="primary"):
+        try:
+            entrees = clients_io.lire_tableau(fichier_clients.getvalue(), fichier_clients.name)
+        except Exception as exc:
+            st.error(f"Lecture du tableau impossible : {exc}")
+            entrees = []
+        existants = {veille.sans_accents(c["nom"]): c["id"] for c in BASE.clients()}
+        crees = completes = 0
+        for e in entrees:
+            cid = existants.get(veille.sans_accents(e["nom"]))
+            if cid is None:
+                cid = BASE.creer_client(e["nom"], QUI)
+                existants[veille.sans_accents(e["nom"])] = cid
+                crees += 1
+                nouveau_client = True
+            else:
+                nouveau_client = False
+            contenu_c, ajouts = clients_io.appliquer(BASE.lire_client(cid), e, fiche_client.structure_vide)
+            completes += 1 if ajouts and not nouveau_client else 0
+            BASE.enregistrer_client(cid, contenu_c, QUI)
+        if entrees:
+            BASE.tracer(QUI, "Import de clients", f"{len(entrees)} lignes")
+            st.session_state.client_charge = None  # recharge la fiche du client ouvert
+            st.session_state.msg_import = (f"{len(entrees)} client(s) lus : {crees} créé(s), "
+                                           f"{completes} déjà présent(s) et complété(s).")
+            st.rerun()
+    if st.session_state.get("msg_import"):
+        st.success(st.session_state.pop("msg_import"), icon=":material/check_circle:")
+
+    entete("groups", "Liste des clients")
+    tous_clients = clients_et_contenus()
+    if not tous_clients:
+        st.info("Aucun client pour l'instant : importe ton tableau ci-dessus.", icon=":material/info:")
+    else:
+        lignes_c = []
+        for c in tous_clients:
+            ident = (c["contenu"].get("structure") or {}).get("identite") or {}
+            v = c["contenu"].get("veille") or {}
+            lignes_c.append({"id": c["id"], "Client": c["nom"], "Statut des infos": v.get("statut") or "À demander",
+                             "Activité": ident.get("Activité principale", ""), "SIRET": ident.get("SIRET", ""),
+                             "Mots-clés de veille": ", ".join(v.get("mots_cles") or []),
+                             "Ce qui manque": v.get("manque", "")})
+        sans_mots = [l["Client"] for l in lignes_c if not l["Mots-clés de veille"]]
+        cartes([("apartment", "Clients", len(lignes_c), MARINE),
+                ("check_circle", "Infos complètes", sum(l["Statut des infos"] == "Complet" for l in lignes_c), VERT),
+                ("radar", "Avec mots-clés", len(lignes_c) - len(sans_mots), TURQUOISE)], petite=True)
+        if sans_mots:
+            st.warning("Sans mots-clés, la veille ne trouvera rien pour : " + ", ".join(sans_mots) + ".",
+                       icon=":material/radar:")
+        edite = st.data_editor(
+            pd.DataFrame(lignes_c), key="liste_clients", hide_index=True, use_container_width=True,
+            column_order=["Client", "Statut des infos", "Mots-clés de veille", "Activité", "SIRET", "Ce qui manque"],
+            disabled=["Client", "Activité", "SIRET"],
+            column_config={"Statut des infos": st.column_config.SelectboxColumn(
+                "Statut des infos", options=["Complet", "Partiel", "À demander"]),
+                "Mots-clés de veille": st.column_config.TextColumn(
+                    "Mots-clés de veille", help="Séparés par des virgules", width="large")})
+        for avant, apres in zip(lignes_c, edite.to_dict("records")):
+            champs = ("Statut des infos", "Mots-clés de veille", "Ce qui manque")
+            if any((avant[k] or "") != (apres[k] or "") for k in champs):
+                contenu_c = BASE.lire_client(avant["id"])
+                v = contenu_c.setdefault("veille", {})
+                v["statut"] = apres["Statut des infos"] or ""
+                v["mots_cles"] = veille.mots_cles(apres["Mots-clés de veille"] or "")
+                v["manque"] = apres["Ce qui manque"] or ""
+                BASE.enregistrer_client(avant["id"], contenu_c, QUI)
+        st.caption(":material/edit: Statut, mots-clés et « ce qui manque » se modifient directement dans le tableau. "
+                   "Le détail (CA, références, assurances…) est dans l'onglet « Fiche client ».")
+
+
+# ---------- Veille : journal d'annonces -> avis -> clients concernés ----------
+with t_veille:
+    entete("radar", "Analyser un journal d'annonces")
+    st.caption("Dépose le PDF du jour (France-Mayotte Matin ou autre). L'appli garde les pages d'annonces, l'IA en "
+               "extrait les avis de marchés, puis chaque avis est comparé aux mots-clés des clients.")
+    journaux = st.file_uploader("Journal (PDF)", type=["pdf"], accept_multiple_files=True, key="veille_pdf")
+    if journaux and st.button("Analyser", icon=":material/search:", type="primary", disabled=not cle):
+        enregistres = BASE.lire_parametre("veille_avis", []) or []
+        for j in journaux:
+            pages_j = veille.pages_annonces(j.getvalue())
+            if not pages_j:
+                st.warning(f"{j.name} : aucune page d'annonces de marchés trouvée.", icon=":material/search_off:")
+                continue
+            with st.spinner(f"Mistral lit les annonces de {j.name} ({len(pages_j)} page(s))…"):
+                reponse_v = lancer(veille.prompt_extraction(pages_j), "Veille")
+            if reponse_v is None:
+                continue
+            avis_j = veille.lire_reponse(reponse_v)
+            enregistres, ajout_v = veille.fusionner(enregistres, avis_j, j.name)
+            st.success(f"{j.name} : {len(avis_j)} avis trouvé(s), {ajout_v} nouveau(x).", icon=":material/check:")
+        BASE.ecrire_parametre("veille_avis", enregistres, QUI)
+
+    avis_tous = BASE.lire_parametre("veille_avis", []) or []
+    if not avis_tous:
+        st.info("Aucun avis pour l'instant.", icon=":material/inbox:")
+    else:
+        veille.rapprocher(avis_tous, clients_pour_veille())
+        voir_ecartes = st.toggle("Afficher aussi les avis écartés et expirés", key="veille_tout")
+        a_afficher = [(i, a) for i, a in enumerate(avis_tous)
+                      if voir_ecartes or (a.get("statut") != "Écarté" and (veille.jours_restants(a) or 0) >= 0)]
+        a_afficher.sort(key=lambda x: (not x[1]["clients"], veille.jours_restants(x[1]) is None,
+                                       veille.jours_restants(x[1]) or 0))
+        cartes([("article", "Avis à suivre", len(a_afficher), MARINE),
+                ("person_check", "Avec un client", sum(1 for _, a in a_afficher if a["clients"]), VERT),
+                ("timer", "Moins de 10 jours", sum(1 for _, a in a_afficher
+                                                    if 0 <= (veille.jours_restants(a) or 99) < 10), ORANGE)],
+               petite=True)
+        noms_cl = {c["id"]: c["nom"] for c in BASE.clients()}
+        modifie_v = False
+        for i, a in a_afficher:
+            j_r = veille.jours_restants(a)
+            delai = "" if j_r is None else (" · :red[expiré]" if j_r < 0 else f" · **J-{j_r}**")
+            with st.container(border=True):
+                st.markdown(f"**{a['intitule'] or 'Sans intitulé'}**  \n:material/account_balance: {a['acheteur']}"
+                            f" · {a['type']} · :material/event: {a['date_limite'] or 'date limite ?'}{delai}")
+                details = [x for x in (f"Montant : {a['montant']}" if a["montant"] else "",
+                                       f"DCE : {a['plateforme']}" if a["plateforme"] else "",
+                                       f"Réf. {a['reference']}" if a["reference"] else "",
+                                       f"Source : {a.get('source', '')} p. {a['page']}") if x]
+                st.caption(" · ".join(details))
+                if a["description"]:
+                    st.markdown(a["description"])
+                if a["clients"]:
+                    st.markdown(":material/person_check: " + " · ".join(
+                        f"**{c['client']}** ({', '.join(c['mots'])})" for c in a["clients"]))
+                else:
+                    st.caption(":material/person_off: Aucun client ne correspond à ces mots-clés.")
+                if a.get("statut") == "Dossier créé":
+                    st.success(f"Dossier créé pour {a.get('dossier_client', '')}.", icon=":material/folder:")
+                elif a.get("statut") != "Écarté":
+                    col_c, col_b1, col_b2 = st.columns([3, 2, 1])
+                    trouves_ids = [c["client_id"] for c in a["clients"]]
+                    proposes = trouves_ids + ([] if trouves_ids else [None]) + [c for c in noms_cl
+                                                                                if c not in trouves_ids]
+                    choix_c = col_c.selectbox("Client", proposes, key=f"veille_cl_{i}", label_visibility="collapsed",
+                                              format_func=lambda x: "— Choisir un client —" if x is None
+                                              else noms_cl.get(x, x))
+                    if col_b1.button("Créer le dossier", icon=":material/create_new_folder:", key=f"veille_go_{i}",
+                                     disabled=not choix_c) and choix_c:
+                        nouveau = BASE.creer_dossier(choix_c, (a["intitule"] or a["acheteur"])[:80], QUI)
+                        d_lim = veille.date_limite(a)
+                        if d_lim:
+                            BASE.maj_suivi(nouveau, STATUTS_DOSSIER[0], d_lim.strftime("%d/%m/%Y"), QUI)
+                        a.update(statut="Dossier créé", dossier_client=noms_cl.get(choix_c, ""))
+                        modifie_v = True
+                    if col_b2.button("Écarter", icon=":material/block:", key=f"veille_non_{i}"):
+                        a["statut"] = "Écarté"
+                        modifie_v = True
+                else:
+                    st.caption(":material/block: Écarté")
+        if modifie_v:
+            for a in avis_tous:
+                a.pop("clients", None)
+            BASE.ecrire_parametre("veille_avis", avis_tous, QUI)
+            st.rerun()
+
 
 def corpus_dce(lisibles_dce: list, budget: int = BUDGET_FICHE_FLASH) -> tuple:
     """Texte des pièces dans la limite du budget. Renvoie (texte, complet)."""
