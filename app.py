@@ -11,10 +11,10 @@ import importlib
 import streamlit as st
 from dotenv import load_dotenv
 
-import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille
+import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille, veille_en_ligne
 for _module in (export_word, extraction, llm_client, mail_client, matrice, prompts_ao, dossier_io, stockage,
                 qualification, devis, memoire, rendu, relances, controle, fiche_client, formulaires, depot,
-                coherence):
+                coherence, veille, clients_io, veille_en_ligne):
     importlib.reload(_module)  # toujours la version la plus récente déposée sur GitHub
 
 import copy
@@ -43,7 +43,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v17.1 (30/11/2026)"
+VERSION = "v17.2 (30/11/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -715,6 +715,21 @@ with t_veille:
             st.success(f"{j.name} : {len(avis_j)} avis trouvé(s), {ajout_v} nouveau(x).", icon=":material/check:")
         BASE.ecrire_parametre("veille_avis", enregistres, QUI)
 
+    entete("travel_explore", "Annonces en ligne (BOAMP)")
+    st.caption("Avis de marchés encore ouverts publiés au BOAMP pour Mayotte (données ouvertes de l'État, "
+               "gratuites). Les marchés publiés sur PLACE ou les profils d'acheteurs y sont en grande partie repris.")
+    if st.button("Récupérer les avis BOAMP – Mayotte", icon=":material/cloud_download:"):
+        try:
+            with st.spinner("Lecture du BOAMP…"):
+                avis_web = veille_en_ligne.avis_boamp("976")
+            enregistres = BASE.lire_parametre("veille_avis", []) or []
+            enregistres, ajout_w = veille.fusionner(enregistres, avis_web, "BOAMP")
+            BASE.ecrire_parametre("veille_avis", enregistres, QUI)
+            st.success(f"BOAMP : {len(avis_web)} avis ouverts, {ajout_w} nouveau(x).", icon=":material/check:")
+        except veille_en_ligne.VeilleErreur as exc:
+            st.error(str(exc), icon=":material/cloud_off:")
+
+    entete("list_alt", "Avis à étudier")
     avis_tous = BASE.lire_parametre("veille_avis", []) or []
     if not avis_tous:
         st.info("Aucun avis pour l'instant.", icon=":material/inbox:")
@@ -741,7 +756,9 @@ with t_veille:
                 details = [x for x in (f"Montant : {a['montant']}" if a["montant"] else "",
                                        f"DCE : {a['plateforme']}" if a["plateforme"] else "",
                                        f"Réf. {a['reference']}" if a["reference"] else "",
-                                       f"Source : {a.get('source', '')} p. {a['page']}") if x]
+                                       f"Publié le {a['parution']}" if a.get("parution") else "",
+                                       f"Source : {a.get('source', '')}" + (f" p. {a['page']}" if a.get("page") else ""))
+                           if x]
                 st.caption(" · ".join(details))
                 if a["description"]:
                     st.markdown(a["description"])
