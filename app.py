@@ -11,14 +11,16 @@ import importlib
 import streamlit as st
 from dotenv import load_dotenv
 
-import controle, devis, dossier_io, fiche_client, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage
+import coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage
 for _module in (export_word, extraction, llm_client, mail_client, matrice, prompts_ao, dossier_io, stockage,
-                qualification, devis, memoire, rendu, relances, controle, fiche_client):
+                qualification, devis, memoire, rendu, relances, controle, fiche_client, formulaires, depot,
+                coherence):
     importlib.reload(_module)  # toujours la version la plus récente déposée sur GitHub
 
 import copy
 import hashlib
 import json
+import re
 import time
 from datetime import date
 
@@ -41,7 +43,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v15.2 (06/11/2026)"
+VERSION = "v16 (15/11/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -530,11 +532,11 @@ def envoyer_trace(destinataire: str, objet: str, corps: str, copie: str = "", pj
     return True
 
 
-t_accueil, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_export, t_devis, t_rendu = st.tabs(
+t_accueil, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu = st.tabs(
     [":material/dashboard: Mes dossiers", ":material/upload_file: Dossier", ":material/badge: Fiche client",
      ":material/thumbs_up_down: Go/no-go",
      ":material/checklist: Exigences", ":material/table_chart: Matrice", ":material/assignment: Candidature",
-     ":material/edit_document: Mémoire", ":material/download: Export", ":material/request_quote: Devis",
+     ":material/edit_document: Mémoire", ":material/inventory_2: Dépôt", ":material/download: Export", ":material/request_quote: Devis",
      ":material/summarize: Compte rendu"])
 
 with t_accueil:
@@ -1366,6 +1368,256 @@ with t_export:
                            data=markdown_vers_docx(sections, "Analyse du DCE"),
                            file_name=nom,
                            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+
+# ---------- Dépôt : formulaires officiels, pièces, contrôles et dossier final ----------
+MIME_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def nom_court_client(ident: dict) -> str:
+    """Sigle pour les noms de fichiers : « M.G.E SARL » → MGE, sinon premier mot de la raison sociale."""
+    rs = str(ident.get("Raison sociale") or "")
+    m = re.search(r"\(([^)]+)\)", rs)
+    base = m.group(1) if m else rs
+    base = re.sub(r"\b(SARL|SAS|SASU|EURL|SA|SCI|SNC)\b", "", base, flags=re.I)
+    sigle = re.sub(r"[^A-Za-z0-9]", "", base.split()[0] if base.split() else "")
+    return sigle[:10] or "Client"
+
+
+def lire_texte_piece(nom: str, data: bytes) -> str:
+    try:
+        if data[:5] == b"%PDF-":
+            return "\n".join(p.texte for p in lire_fichier(nom if nom.lower().endswith(".pdf") else nom + ".pdf", data))
+        if nom.lower().endswith(EXT_PHOTOS):
+            return lire_capture(nom, data).texte
+        return "\n".join(p.texte for p in lire_fichier(nom, data))
+    except Exception:
+        return ""
+
+
+with t_depot:
+    struct_d = st.session_state.get("fiche_structure") or fiche_client.structure_vide()
+    ident_d = struct_d.get("identite", {})
+    tm_d = st.session_state.get("type_marche") or {}
+    cle_d = dossier_id or "local"
+    st.caption(":material/info: Ici, on prépare le dossier exactement comme il sera déposé sur la plateforme : "
+               "formulaires de l'acheteur remplis, pièces renommées et en PDF, contrôles, archive prête.")
+
+    # ---- 1. Formulaires officiels ----
+    entete("badge", "1. Remplir les DC1 et DC2 de l'acheteur")
+    st.caption("Dépose les formulaires fournis dans le dossier de consultation. L'appli écrit les réponses de la "
+               "fiche client dans les bonnes cases et coche les cases utiles. Ce qui manque est surligné en jaune.")
+    fichiers_f = st.file_uploader("DC1 et DC2 de l'acheteur (.docx ; un .doc s'exporte en .docx depuis Pages)",
+                                  type=["docx", "doc"], accept_multiple_files=True, key=f"dcf_{cle_d}")
+    base_f = formulaires.donnees_depuis_fiche(struct_d)
+    with st.expander("Réponses qui seront écrites (vérifie-les)", icon=":material/edit_note:"):
+        c1, c2 = st.columns(2)
+        with c1:
+            choix_lots = st.radio("Candidature", ["Marché sans lots", "Tous les lots", "Certains lots"],
+                                  key=f"dcl_{cle_d}", horizontal=True)
+            lot_txt = st.text_input("Numéro(s) de lot", key=f"dclt_{cle_d}") if choix_lots == "Certains lots" else ""
+            pme = st.radio("PME (moins de 250 salariés)", ["Oui", "Non"], key=f"dcp_{cle_d}", horizontal=True)
+            assur = st.checkbox("Cocher l'engagement d'assurance décennale (marchés de travaux)",
+                                value=str(tm_d.get("nature") or "").lower().startswith("travaux"), key=f"dca_{cle_d}")
+        with c2:
+            champs_f = {}
+            for cle, lib in (("nom", "Nom et dénomination"), ("adresse", "Adresse"), ("email", "Adresse électronique"),
+                             ("tel", "Téléphone"), ("siret", "SIRET"), ("forme", "Forme juridique"),
+                             ("registre", "Registre professionnel (DC2, E1)")):
+                champs_f[cle] = st.text_input(lib, value=base_f[cle], key=f"dcc_{cle}_{cle_d}")
+        st.caption("Chiffres d'affaires (les 3 derniers exercices disponibles)")
+        exercices_f = st.data_editor(base_f["exercices"] or [{"Exercice": "", "Du": "", "Au": "", "CA global HT": "",
+                                                               "Part du marché (%)": ""}],
+                                     num_rows="dynamic", hide_index=True, use_container_width=True, key=f"dce_{cle_d}")
+        date_crea = st.text_input("Date de création de l'entreprise", value=base_f["date_creation"], key=f"dcd_{cle_d}")
+        f2_def = []
+        if re.search(r"\b976\d{2}\b", str(ident_d.get("Adresse du siège") or "")):
+            f2_def.append("Montants HT : TVA non applicable à Mayotte (article 294 du CGI).")
+        f2_txt = st.text_area("Autres informations financières (DC2, F2) — une ligne par information",
+                              value="\n".join(f2_def), key=f"dcf2_{cle_d}", height=90)
+        pieces_inc = [p for p in (st.session_state.get("depot_pieces") or []) if p.inclure]
+        g1_def = ["Pièces jointes au titre de la capacité technique et professionnelle :"] + \
+            [f"- {p.rubrique}" for p in pieces_inc if depot.RUBRIQUES.get(p.rubrique, (20,))[0] >= 6] \
+            if pieces_inc else []
+        g1_txt = st.text_area("Capacités techniques (DC2, G1) — une ligne par élément",
+                              value="\n".join(dict.fromkeys(g1_def)), key=f"dcg1_{cle_d}", height=110,
+                              help="Se remplit tout seul quand les pièces sont analysées (étape 2).")
+    if fichiers_f and st.button("Remplir les formulaires", type="primary", icon=":material/edit_document:"):
+        donnees_f = {**champs_f, "lots": {"Marché sans lots": "unique", "Tous les lots": "tous"}.get(choix_lots, "lot"),
+                     "lot_txt": lot_txt, "pme": pme == "Oui", "assurance": assur, "date_creation": date_crea,
+                     "exercices": [e for e in exercices_f if str(e.get("CA global HT") or e.get("Exercice") or "").strip()],
+                     "f2": [l for l in f2_txt.splitlines() if l.strip()], "g1": [l for l in g1_txt.splitlines() if l.strip()]}
+        resultats_f = []
+        for f in fichiers_f:
+            try:
+                docx_f = formulaires.vers_docx(f.name, f.getvalue())
+                contenu = formulaires._norm(formulaires._xml(docx_f)[:200_000])
+                est_dc2 = "dc2" in f.name.lower() or ("declaration du candidat" in contenu.replace("é", "e")
+                                                       and "lettre de candidature" not in contenu[:40_000])
+                sortie, rapport = (formulaires.remplir_dc2 if est_dc2 else formulaires.remplir_dc1)(docx_f, donnees_f)
+                nom_s = depot.nom_conforme(2 if est_dc2 else 1, "DC2" if est_dc2 else "DC1",
+                                           client=nom_court_client(ident_d), ext=".docx")
+                resultats_f.append((nom_s, sortie, rapport))
+            except Exception as exc:
+                st.error(f"{f.name} : {exc}", icon=":material/error:")
+        st.session_state[f"formulaires_{cle_d}"] = resultats_f
+        BASE.tracer(QUI, "Formulaires remplis", ", ".join(r[0] for r in resultats_f))
+    for nom_s, sortie, rapport in st.session_state.get(f"formulaires_{cle_d}") or []:
+        ok = sum(1 for r in rapport if r[0] == "ok")
+        manque = [r[1] for r in rapport if r[0] != "ok"]
+        with st.container(border=True):
+            cartes([("check_circle", f"{nom_s}", f"{ok} rubriques remplies", VERT),
+                    ("edit", "À vérifier ou compléter", len(manque), ORANGE if manque else VERT)], petite=True)
+            st.download_button(f"Télécharger {nom_s}", data=sortie, file_name=nom_s, mime=MIME_DOCX,
+                               icon=":material/download:", key=f"dl_{nom_s}_{cle_d}")
+            if manque:
+                for m in manque:
+                    st.markdown(f":orange[:material/warning:] {m}")
+            st.caption(":material/picture_as_pdf: Ouvre-le dans Pages, vérifie, enlève le jaune, puis Exporter → PDF, "
+                       "et ajoute le PDF à l'étape 2.")
+
+    # ---- 2. Pièces ----
+    st.divider()
+    entete("folder_open", "2. Rassembler les pièces à déposer")
+    st.caption("Dépose toutes les pièces d'un coup : l'appli reconnaît chacune, la convertit en PDF, redresse les "
+               "scans à l'envers, repère les doublons et lui donne un nom conforme (30 caractères, sans accent).")
+    envois = st.file_uploader("Pièces du dossier", accept_multiple_files=True, key=f"dpu_{cle_d}",
+                              type=["pdf", "jpg", "jpeg", "png", "heic", "docx", "doc"])
+    st.caption(":material/lock: Les pièces restent le temps de la session : prépare le dossier en une fois.")
+    if envois and st.button("Analyser les pièces", type="primary", icon=":material/fact_check:"):
+        barre = st.progress(0.0, text="Lecture des pièces…")
+        nouvelles = []
+        for k, f in enumerate(envois):
+            barre.progress(k / len(envois), text=f"{f.name} ({k + 1}/{len(envois)})")
+            data = f.getvalue()
+            pdf, note = depot.vers_pdf(f.name, data)
+            alertes = [note] if note else []
+            if pdf is None:
+                pdf = data
+            elif pdf[:5] == b"%PDF-":
+                pdf, tournees = depot.redresser(pdf)
+                if tournees:
+                    alertes.append(f"{tournees} page(s) remise(s) à l'endroit.")
+            texte = lire_texte_piece(f.name, pdf)
+            piece = depot.PieceDepot(f.name, pdf, texte, depot.deviner_rubrique(f.name, texte), True, "", alertes)
+            nouvelles.append(piece)
+        for groupe in depot.doublons(nouvelles):
+            garde = nouvelles[groupe[0]]
+            for j in groupe[1:]:
+                nouvelles[j].inclure = False
+                nouvelles[j].alertes.append(f"Doublon de {garde.nom} : écartée.")
+        depot.numeroter(nouvelles, nom_court_client(ident_d))
+        barre.progress(1.0, text="Terminé")
+        st.session_state.depot_pieces = nouvelles
+        st.session_state.pop(f"controles_{cle_d}", None)
+        st.rerun()
+
+    pieces_d = st.session_state.get("depot_pieces") or []
+    if pieces_d:
+        incl = [p for p in pieces_d if p.inclure]
+        cartes([("description", "Pièces reçues", len(pieces_d), MARINE),
+                ("inventory_2", "À déposer", len(incl), VERT),
+                ("content_copy", "Doublons écartés", sum(1 for p in pieces_d if not p.inclure), ORANGE)])
+        lignes_d = [{"Déposer": p.inclure, "Fichier reçu": p.nom, "Pièce": p.rubrique,
+                     "Nom pour la plateforme": p.nom_final if p.inclure else "—",
+                     "Remarque": " ".join(p.alertes)} for p in pieces_d]
+        edite_d = st.data_editor(
+            lignes_d, hide_index=True, use_container_width=True, key=f"dped_{cle_d}",
+            disabled=["Fichier reçu", "Nom pour la plateforme", "Remarque"],
+            column_config={"Pièce": st.column_config.SelectboxColumn("Pièce", options=list(depot.RUBRIQUES)),
+                           "Déposer": st.column_config.CheckboxColumn("Déposer")})
+        change = False
+        for p, l in zip(pieces_d, edite_d):
+            if (p.inclure, p.rubrique) != (bool(l["Déposer"]), l["Pièce"]):
+                p.inclure, p.rubrique, change = bool(l["Déposer"]), l["Pièce"], True
+        if change:
+            depot.numeroter(pieces_d, nom_court_client(ident_d))
+            st.rerun()
+
+        with st.expander("Fusionner plusieurs fichiers en une seule pièce", icon=":material/merge:"):
+            a_fusionner = st.multiselect("Fichiers à réunir (dans l'ordre choisi)", [p.nom for p in incl],
+                                         key=f"dpf_{cle_d}")
+            rub_f = st.selectbox("Pièce obtenue", list(depot.RUBRIQUES), key=f"dpfr_{cle_d}",
+                                 index=list(depot.RUBRIQUES).index(next((p.rubrique for p in incl
+                                                                         if p.nom in a_fusionner), "Autre pièce")))
+            if len(a_fusionner) >= 2 and st.button("Fusionner", icon=":material/merge:"):
+                choisies = [next(p for p in incl if p.nom == n) for n in a_fusionner]
+                if all(p.est_pdf for p in choisies):
+                    fusion = depot.PieceDepot(" + ".join(a_fusionner)[:80], depot.fusionner([p.data for p in choisies]),
+                                              "\n".join(p.texte for p in choisies), rub_f, True, "",
+                                              [f"Fusion de {len(choisies)} fichiers."])
+                    st.session_state.depot_pieces = [p for p in pieces_d if p not in choisies] + [fusion]
+                    depot.numeroter(st.session_state.depot_pieces, nom_court_client(ident_d))
+                    st.rerun()
+                else:
+                    st.error("Tous les fichiers doivent être en PDF.", icon=":material/error:")
+
+        # exigences du RC sans pièce
+        presentes = {p.rubrique for p in incl}
+        manquantes = []
+        for l in st.session_state.get("checklist") or []:
+            rub = depot.deviner_rubrique("", l.get("Exigence", ""))
+            if rub != "Autre pièce" and rub not in presentes:
+                manquantes.append(f"{l.get('Exigence')} → aucune pièce « {rub} »")
+        if manquantes:
+            with st.container(border=True):
+                st.markdown(":orange[:material/assignment_late:] **Exigences de la check-list sans pièce correspondante**")
+                for m in dict.fromkeys(manquantes):
+                    st.markdown(f"- {m}")
+
+    # ---- 3. Contrôles ----
+    if pieces_d:
+        st.divider()
+        entete("rule", "3. Contrôler avant de déposer")
+        st.caption("Les pièges vus sur de vrais dossiers : Kbis trop ancien, décennale au lieu de la RC pro, "
+                   "dates de validité dépassées, chiffre d'affaires incohérent avec les références, "
+                   "nom ou SIRET différents d'une pièce à l'autre.")
+        if st.button("Lancer les contrôles", icon=":material/rule:"):
+            textes_c = {(p.nom_final or p.nom): p.texte for p in pieces_d if p.inclure}
+            texte_rc = "\n".join(p.texte for p in (st.session_state.pieces or []) if getattr(p, "type", "") == "RC")
+            limite = coherence.date_limite_depuis(tm_d.get("date_limite"))
+            resultats_c = [(n, t, "") for n, t in depot.verifier(pieces_d)]
+            resultats_c = [("bloquant" if n == "erreur" else "attention", t, d) for n, t, d in resultats_c]
+            admin_c = {(p.nom_final or p.nom): p.texte for p in pieces_d if p.inclure and p.rubrique in (
+                "Extrait Kbis", "Attestation d'assurance", "Attestation URSSAF", "Attestation fiscale",
+                "Bon ou lettre de commande (référence)", "RIB", "DC1 – Lettre de candidature",
+                "DC2 – Déclaration du candidat")}
+            resultats_c += coherence.tous(struct_d, textes_c, texte_rc, limite, admin_c)
+            st.session_state[f"controles_{cle_d}"] = resultats_c
+        res_c = st.session_state.get(f"controles_{cle_d}")
+        if res_c is not None:
+            if not any(r[0] != "info" for r in res_c):
+                st.success("Aucun problème détecté. Relis quand même chaque pièce une fois.", icon=":material/verified:")
+            for niveau, titre, detail in res_c:
+                {"bloquant": st.error, "attention": st.warning, "info": st.info}[niveau](
+                    f"**{titre}**" + (f"  \n{detail}" if detail else ""),
+                    icon={"bloquant": ":material/block:", "attention": ":material/warning:",
+                          "info": ":material/info:"}[niveau])
+
+    # ---- 4. Dossier final ----
+    if pieces_d and any(p.inclure for p in pieces_d):
+        st.divider()
+        entete("inventory_2", "4. Dossier prêt à déposer")
+        liste_d = depot.liste_pieces(pieces_d)
+        st.dataframe(liste_d, hide_index=True, use_container_width=True)
+        nom_zip = f"Depot_{nom_court_client(ident_d)}_{datetime.now():%Y%m%d}.zip"
+        st.download_button("Télécharger le dossier (ZIP)", data=depot.archive(pieces_d), file_name=nom_zip,
+                           mime="application/zip", type="primary", icon=":material/download:")
+        st.caption(":material/phone_iphone: Sur iPad : touche le ZIP dans Fichiers, il se décompresse tout seul en "
+                   "un dossier. Dépose ensuite les fichiers un par un ou tous ensemble.")
+        with st.expander("Liste des pièces pour le mail de confirmation", icon=":material/content_copy:"):
+            st.code("\n".join(f"{k}. {l['Pièce']}" for k, l in enumerate(liste_d, 1)), language=None)
+        with st.expander("Comment déposer sur la plateforme", icon=":material/help:"):
+            st.markdown(
+                "1. Connecte-toi au compte **au nom du candidat** si possible (sinon au compte Sola : le DC1 désigne "
+                "le candidat).\n"
+                "2. Ouvre la consultation, puis **Déposer un pli** (ou « Répondre »).\n"
+                "3. Ajoute tous les fichiers dans la zone **Candidature** (et **Offre** s'il y en a une).\n"
+                "4. Vérifie le récapitulatif : nombre de fichiers, noms, tous en PDF.\n"
+                "5. Valide **une seule fois** et attends le message de confirmation.\n"
+                "6. Télécharge l'**attestation de dépôt** et le **bordereau**, puis envoie la confirmation au client.\n\n"
+                ":material/warning: Un nouveau dépôt **remplace entièrement** le précédent : il faut remettre toutes "
+                "les pièces. Dépose au moins **24 h avant** la date limite.")
 
 
 # ---------- 9. Devis ----------

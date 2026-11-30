@@ -8,6 +8,7 @@ Le texte envoyé aux analyses (go/no-go, matrice, mémoire, DC1/DC2) est constru
 """
 
 import json
+import re
 
 IDENTITE = ["Raison sociale", "Forme juridique", "SIRET", "Adresse du siège", "Date de création",
             "Représentant légal (nom et qualité)", "Activité principale", "Zone d'intervention",
@@ -104,7 +105,11 @@ def fusionner(structure: dict, extrait: dict) -> tuple:
                         existante[c] = propre[c]
                         ajouts += 1
     if extrait.get("sources"):
-        structure["sources"] = (structure.get("sources", "") + " ; " + str(extrait["sources"])).strip(" ;")
+        deja = [x.strip() for x in re.split(r"[;,]", structure.get("sources", "")) if x.strip()]
+        for x in re.split(r"[;,]", str(extrait["sources"])):
+            if x.strip() and x.strip() not in deja:
+                deja.append(x.strip())
+        structure["sources"] = " ; ".join(deja)
     return structure, ajouts
 
 
