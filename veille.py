@@ -108,10 +108,15 @@ def mots_trouves(avis: dict, mots: list) -> list:
 def rapprocher(avis: list, clients: list) -> list:
     """Pour chaque avis : [{client_id, client, mots}] triés du plus pertinent au moins pertinent."""
     for a in avis:
-        a["clients"] = sorted(
-            ({"client_id": c["id"], "client": c["nom"], "mots": t}
-             for c in clients if (t := mots_trouves(a, c.get("mots_cles") or []))),
-            key=lambda x: -len(x["mots"]))
+        trouves = []
+        for c in clients:
+            t = mots_trouves(a, c.get("mots_cles") or [])
+            if t:
+                crit = criteres(a, c)
+                trouves.append({"client_id": c["id"], "client": c["nom"], "mots": t, "criteres": crit,
+                                "prioritaire": prioritaire(crit)})
+        a["clients"] = sorted(trouves, key=lambda x: (not x["prioritaire"], -len(x["mots"])))
+        a["prioritaire"] = any(x["prioritaire"] for x in trouves)
     return avis
 
 
@@ -147,3 +152,28 @@ def fusionner(existants: list, nouveaux: list, source: str) -> tuple:
         connus.add(cle_avis(a))
         ajout += 1
     return existants, ajout
+
+
+# ---------- Règle de priorité du pôle (fixée le 01/12/2026) ----------
+# Un avis est prioritaire si : le client est prêt (infos complètes), il reste au moins 10 jours,
+# et le montant est absorbable par le client (montant estimé <= dernier chiffre d'affaires annuel connu).
+DELAI_MINI = 10
+
+
+def criteres(avis: dict, client: dict) -> dict:
+    """{'pret': bool, 'delai': bool|None, 'montant': bool|None} ; None = impossible à vérifier."""
+    from clients_io import montant_euros
+    j = jours_restants(avis)
+    montant, ca = montant_euros(avis.get("montant", "")), client.get("ca")
+    return {"pret": (client.get("statut") or "") == "Complet",
+            "delai": None if j is None else j >= DELAI_MINI,
+            "montant": None if not (montant and ca) else montant <= ca}
+
+
+def prioritaire(c: dict) -> bool:
+    return bool(c["pret"] and c["delai"] and c["montant"] is not False)
+
+
+def avis_depuis_texte(texte: str) -> str:
+    """Prompt pour extraire un avis collé à la main (alerte e-mail d'AWS, marches-securises, PLACE…)."""
+    return prompt_extraction([("collé", texte)])

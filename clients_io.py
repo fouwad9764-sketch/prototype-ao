@@ -19,7 +19,7 @@ COLONNES = {
     "client": "nom", "raison sociale": "nom", "entreprise": "nom",
     "statut": "statut", "activite": "activite", "contact": "contact", "siret": "siret",
     "effectif": "effectif", "zone": "zone", "mots-cles": "mots_cles", "mots cles": "mots_cles",
-    "ce qui manque": "manque",
+    "ce qui manque": "manque", "ca n-1": "ca1", "ca n-2": "ca2", "ca n-3": "ca3",
 }
 # clé interne -> champ de la fiche client (identité)
 VERS_IDENTITE = {"nom": "Raison sociale", "activite": "Activité principale", "siret": "SIRET",
@@ -102,4 +102,31 @@ def appliquer(contenu: dict, entree: dict, structure_vide) -> tuple:
     for cle in ("statut", "manque"):
         if entree.get(cle) and not veille.get(cle):
             veille[cle] = entree[cle]
+    # dernier chiffre d'affaires connu (N-1, sinon N-2, sinon N-3), pour juger si un marché est absorbable
+    if not veille.get("ca"):
+        for cle in ("ca1", "ca2", "ca3"):
+            montant = montant_euros(entree.get(cle, ""))
+            if montant:
+                veille["ca"] = montant
+                ajouts += 1
+                break
     return contenu, ajouts
+
+
+def montant_euros(texte) -> float | None:
+    """« 106 000 € » ou 106000 -> 106000.0 ; texte sans nombre -> None."""
+    if isinstance(texte, (int, float)):
+        return float(texte) or None
+    m = re.search(r"\d[\d\s\u202f\u00a0.]*(?:,\d+)?", str(texte or ""))
+    if not m:
+        return None
+    brut = re.sub(r"[\s\u202f\u00a0]", "", m.group(0))
+    if "," in brut:
+        brut = brut.replace(".", "").replace(",", ".")
+    elif brut.count(".") > 1 or (brut.count(".") == 1 and len(brut.split(".")[1]) == 3):
+        brut = brut.replace(".", "")
+    try:
+        valeur = float(brut)
+    except ValueError:
+        return None
+    return valeur if valeur >= 1000 else None  # évite de prendre une année ou un numéro de lot

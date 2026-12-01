@@ -11,10 +11,10 @@ import importlib
 import streamlit as st
 from dotenv import load_dotenv
 
-import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille, veille_en_ligne
+import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille, veille_en_ligne, veille_ted
 for _module in (export_word, extraction, llm_client, mail_client, matrice, prompts_ao, dossier_io, stockage,
                 qualification, devis, memoire, rendu, relances, controle, fiche_client, formulaires, depot,
-                coherence, veille, clients_io, veille_en_ligne):
+                coherence, veille, clients_io, veille_en_ligne, veille_ted):
     importlib.reload(_module)  # toujours la version la plus récente déposée sur GitHub
 
 import copy
@@ -43,7 +43,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v17.3 (01/12/2026)"
+VERSION = "v17.4 (01/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -612,8 +612,22 @@ def clients_et_contenus() -> list:
     return [{"id": c["id"], "nom": c["nom"], "contenu": BASE.lire_client(c["id"])} for c in BASE.clients()]
 
 
+def dernier_ca(contenu: dict):
+    """Dernier chiffre d'affaires connu : celui du tableau importé, sinon celui de la fiche client."""
+    v = contenu.get("veille") or {}
+    if v.get("ca"):
+        return v["ca"]
+    chiffres = (contenu.get("structure") or {}).get("chiffres") or []
+    for ligne in sorted(chiffres, key=lambda l: str(l.get("Exercice", "")), reverse=True):
+        montant = clients_io.montant_euros(ligne.get("CA global HT", ""))
+        if montant:
+            return montant
+    return None
+
+
 def clients_pour_veille() -> list:
-    return [{"id": c["id"], "nom": c["nom"], "mots_cles": (c["contenu"].get("veille") or {}).get("mots_cles") or []}
+    return [{"id": c["id"], "nom": c["nom"], "mots_cles": (c["contenu"].get("veille") or {}).get("mots_cles") or [],
+             "statut": (c["contenu"].get("veille") or {}).get("statut", ""), "ca": dernier_ca(c["contenu"])}
             for c in clients_et_contenus()]
 
 
@@ -715,10 +729,32 @@ with t_veille:
             st.success(f"{j.name} : {len(avis_j)} avis trouvé(s), {ajout_v} nouveau(x).", icon=":material/check:")
         BASE.ecrire_parametre("veille_avis", enregistres, QUI)
 
-    entete("travel_explore", "Annonces en ligne (BOAMP)")
-    st.caption("Avis de marchés encore ouverts publiés au BOAMP pour Mayotte (données ouvertes de l'État, "
-               "gratuites). Les marchés publiés sur PLACE ou les profils d'acheteurs y sont en grande partie repris.")
-    if st.button("Récupérer les avis BOAMP – Mayotte", icon=":material/cloud_download:"):
+    entete("travel_explore", "Annonces en ligne")
+    st.caption("BOAMP : avis français (données ouvertes de l'État), y compris ceux repris de PLACE et des profils "
+               "d'acheteurs. TED : avis européens (gros marchés) exécutés à Mayotte. Gratuit, sans compte.")
+    b_boamp, b_ted = st.columns(2)
+    if b_ted.button("Récupérer les avis TED (Europe) – Mayotte", icon=":material/public:"):
+        try:
+            with st.spinner("Lecture de TED…"):
+                avis_ted = veille_ted.avis_ted("FRY50")
+            enregistres = BASE.lire_parametre("veille_avis", []) or []
+            enregistres, ajout_t = veille.fusionner(enregistres, avis_ted, "TED")
+            BASE.ecrire_parametre("veille_avis", enregistres, QUI)
+            st.success(f"TED : {len(avis_ted)} avis ouverts, {ajout_t} nouveau(x).", icon=":material/check:")
+        except veille_ted.TedErreur as exc:
+            st.error(str(exc), icon=":material/cloud_off:")
+    with st.expander("Ajouter un avis à la main (alerte AWS, marches-securises, PLACE…)", icon=":material/edit_note:"):
+        st.caption("Colle le texte d'un avis ou d'une alerte reçue par e-mail : l'IA le met au format de la veille.")
+        texte_avis = st.text_area("Texte de l'avis", key="veille_colle", height=160)
+        if st.button("Ajouter à la veille", icon=":material/add:", disabled=not (texte_avis.strip() and cle)):
+            reponse_c = lancer(veille.avis_depuis_texte(texte_avis[:20000]), "Veille (saisie)")
+            if reponse_c is not None:
+                avis_c = veille.lire_reponse(reponse_c)
+                enregistres = BASE.lire_parametre("veille_avis", []) or []
+                enregistres, ajout_c = veille.fusionner(enregistres, avis_c, "Saisie manuelle")
+                BASE.ecrire_parametre("veille_avis", enregistres, QUI)
+                st.success(f"{len(avis_c)} avis lu(s), {ajout_c} ajouté(s).", icon=":material/check:")
+    if b_boamp.button("Récupérer les avis BOAMP – Mayotte", icon=":material/cloud_download:"):
         try:
             with st.spinner("Lecture du BOAMP…"):
                 avis_web = veille_en_ligne.avis_boamp("976")
@@ -737,10 +773,11 @@ with t_veille:
         veille.rapprocher(avis_tous, clients_pour_veille())
         noms_filtre = {c["id"]: c["nom"] for c in BASE.clients()}
         f1, f2, f3 = st.columns([3, 2, 2])
-        filtre_client = f1.selectbox("Client", [None, "aucun"] + list(noms_filtre), key="veille_filtre_client",
-                                     format_func=lambda x: "Tous les avis" if x is None else (
-                                         "Avis avec au moins un client" if x == "aucun" else noms_filtre.get(x, x)))
-        delai_min = f2.number_input("Délai minimum (jours)", min_value=0, max_value=60, value=5, step=1,
+        filtre_client = f1.selectbox("Client", ["prio", None, "aucun"] + list(noms_filtre), key="veille_filtre_client",
+                                     format_func=lambda x: "🎯 Prioritaires (règle du pôle)" if x == "prio" else (
+                                         "Tous les avis" if x is None else (
+                                             "Avis avec au moins un client" if x == "aucun" else noms_filtre.get(x, x))))
+        delai_min = f2.number_input("Délai minimum (jours)", min_value=0, max_value=60, value=veille.DELAI_MINI, step=1,
                                     key="veille_delai", help="Masque les avis trop proches de leur date limite "
                                                              "pour y répondre sérieusement.")
         voir_ecartes = f3.toggle("Afficher les avis écartés et expirés", key="veille_tout")
@@ -749,6 +786,8 @@ with t_veille:
             j_a = veille.jours_restants(a)
             if not voir_ecartes and (a.get("statut") == "Écarté" or (j_a is not None and j_a < delai_min)):
                 return False
+            if filtre_client == "prio":
+                return a.get("prioritaire", False)
             if filtre_client == "aucun":
                 return bool(a["clients"])
             if filtre_client:
@@ -756,7 +795,7 @@ with t_veille:
             return True
 
         a_afficher = [(i, a) for i, a in enumerate(avis_tous) if garder(a)]
-        a_afficher.sort(key=lambda x: (not x[1]["clients"], veille.jours_restants(x[1]) is None,
+        a_afficher.sort(key=lambda x: (not x[1].get("prioritaire"), not x[1]["clients"], veille.jours_restants(x[1]) is None,
                                        veille.jours_restants(x[1]) or 0))
         cartes([("article", "Avis à suivre", len(a_afficher), MARINE),
                 ("person_check", "Avec un client", sum(1 for _, a in a_afficher if a["clients"]), VERT),
@@ -769,7 +808,8 @@ with t_veille:
             j_r = veille.jours_restants(a)
             delai = "" if j_r is None else (" · :red[expiré]" if j_r < 0 else f" · **J-{j_r}**")
             with st.container(border=True):
-                st.markdown(f"**{a['intitule'] or 'Sans intitulé'}**  \n:material/account_balance: {a['acheteur']}"
+                st.markdown(("🎯 " if a.get("prioritaire") else "") + f"**{a['intitule'] or 'Sans intitulé'}**  \n"
+                            f":material/account_balance: {a['acheteur']}"
                             f" · {a['type']} · :material/event: {a['date_limite'] or 'date limite ?'}{delai}")
                 details = [x for x in (f"Montant : {a['montant']}" if a["montant"] else "",
                                        f"DCE : {a['plateforme']}" if a["plateforme"] else "",
@@ -781,8 +821,14 @@ with t_veille:
                 if a["description"]:
                     st.markdown(a["description"])
                 if a["clients"]:
-                    st.markdown(":material/person_check: " + " · ".join(
-                        f"**{c['client']}** ({', '.join(c['mots'])})" for c in a["clients"]))
+                    def coche(v):
+                        return "✅" if v else ("❔" if v is None else "❌")
+                    for c in a["clients"]:
+                        k = c["criteres"]
+                        st.markdown(f"{'🎯' if c['prioritaire'] else ':material/person_check:'} **{c['client']}** "
+                                    f"({', '.join(c['mots'])}) — {coche(k['pret'])} client prêt · "
+                                    f"{coche(k['delai'])} ≥ {veille.DELAI_MINI} jours · {coche(k['montant'])} montant "
+                                    f"absorbable")
                 else:
                     st.caption(":material/person_off: Aucun client ne correspond à ces mots-clés.")
                 if a.get("statut") == "Dossier créé":
