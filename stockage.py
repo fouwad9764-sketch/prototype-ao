@@ -240,6 +240,10 @@ class Base:
         lignes = self._lignes("SELECT contenu FROM parametres WHERE cle = ?", (cle,))
         return self.coffre.dechiffrer(lignes[0]["contenu"]) if lignes else defaut
 
+    def supprimer_parametre(self, cle: str, par: str) -> None:
+        self._executer("DELETE FROM parametres WHERE cle = ?", (cle,))
+        self.tracer(par, "Paramètre supprimé", cle)
+
     def ecrire_parametre(self, cle: str, valeur, par: str) -> None:
         self._executer(
             "INSERT INTO parametres (cle, contenu, maj_le, maj_par) VALUES (?, ?, ?, ?) "

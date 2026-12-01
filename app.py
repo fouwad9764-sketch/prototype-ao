@@ -11,12 +11,13 @@ import importlib
 import streamlit as st
 from dotenv import load_dotenv
 
-import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille, veille_en_ligne, veille_ted
+import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille, veille_en_ligne, veille_ted, coffre
 for _module in (export_word, extraction, llm_client, mail_client, matrice, prompts_ao, dossier_io, stockage,
                 qualification, devis, memoire, rendu, relances, controle, fiche_client, formulaires, depot,
-                coherence, veille, clients_io, veille_en_ligne, veille_ted):
+                coherence, veille, clients_io, veille_en_ligne, veille_ted, coffre):
     importlib.reload(_module)  # toujours la version la plus récente déposée sur GitHub
 
+import base64
 import copy
 import hashlib
 import json
@@ -43,7 +44,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v17.4 (01/12/2026)"
+VERSION = "v18 (01/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -532,13 +533,64 @@ def envoyer_trace(destinataire: str, objet: str, corps: str, copie: str = "", pj
     return True
 
 
-t_accueil, t_clients, t_veille, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu = st.tabs(
-    [":material/dashboard: Mes dossiers", ":material/groups: Clients", ":material/radar: Veille",
+t_accueil, t_clients, t_documents, t_veille, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu = st.tabs(
+    [":material/dashboard: Mes dossiers", ":material/groups: Clients", ":material/lock: Documents",
+     ":material/radar: Veille",
      ":material/upload_file: Dossier", ":material/badge: Fiche client",
      ":material/thumbs_up_down: Go/no-go",
      ":material/checklist: Exigences", ":material/table_chart: Matrice", ":material/assignment: Candidature",
      ":material/edit_document: Mémoire", ":material/inventory_2: Dépôt", ":material/download: Export", ":material/request_quote: Devis",
      ":material/summarize: Compte rendu"])
+
+_CLIENTS_DU_TOUR = None
+
+
+def clients_et_contenus(recharger: bool = False) -> list:
+    """[{id, nom, contenu}] de tous les clients (contenu déchiffré), lu une seule fois par affichage."""
+    global _CLIENTS_DU_TOUR
+    if _CLIENTS_DU_TOUR is None or recharger:
+        _CLIENTS_DU_TOUR = [{"id": c["id"], "nom": c["nom"], "contenu": BASE.lire_client(c["id"])}
+                            for c in BASE.clients()]
+    return _CLIENTS_DU_TOUR
+
+
+def dernier_ca(contenu: dict):
+    """Dernier chiffre d'affaires connu : celui du tableau importé, sinon celui de la fiche client."""
+    v = contenu.get("veille") or {}
+    if v.get("ca"):
+        return v["ca"]
+    chiffres = (contenu.get("structure") or {}).get("chiffres") or []
+    for ligne in sorted(chiffres, key=lambda l: str(l.get("Exercice", "")), reverse=True):
+        montant = clients_io.montant_euros(ligne.get("CA global HT", ""))
+        if montant:
+            return montant
+    return None
+
+
+def clients_pour_veille() -> list:
+    return [{"id": c["id"], "nom": c["nom"], "mots_cles": (c["contenu"].get("veille") or {}).get("mots_cles") or [],
+             "statut": (c["contenu"].get("veille") or {}).get("statut", ""), "ca": dernier_ca(c["contenu"])}
+            for c in clients_et_contenus()]
+
+
+
+with t_accueil:
+    alertes_doc = coffre.alertes(clients_et_contenus())
+    if alertes_doc:
+        entete("notification_important", f"Documents clients à renouveler ({len(alertes_doc)})")
+        par_client = {}
+        for c_a, p_a, e_a, j_a in alertes_doc:
+            par_client.setdefault(c_a["id"], (c_a, []))[1].append((p_a, e_a, j_a))
+        for c_a, liste_a in par_client.values():
+            with st.container(border=True):
+                st.markdown(f"**{c_a['nom']}**  \n" + "  \n".join(
+                    f"{'🔴' if e_a == 'Expiré' else '🟠'} {p_a['type']} — "
+                    + (f"expiré depuis {-j_a} j" if j_a < 0 else f"expire dans {j_a} j")
+                    + f" ({coffre.date_fr(p_a['fin'])})" for p_a, e_a, j_a in liste_a))
+                mail_c = ((c_a["contenu"].get("structure") or {}).get("identite") or {}).get("E-mail de contact", "")
+                objet_a, corps_a = coffre.mail_renouvellement(c_a["nom"], [p for p, _, _ in liste_a], SIGNATURE_MAIL)
+                st.link_button("Demander les documents au client", icon=":material/mail:",
+                               url=lien_mailto(mail_c, objet_a, corps_a))
 
 with t_accueil:
     tous = BASE.dossiers()
@@ -607,30 +659,6 @@ with t_accueil:
         st.caption(":material/edit: Statut et date limite modifiables directement dans le tableau.")
 
 # ---------- Clients : liste, import d'un tableau, mots-clés de veille ----------
-def clients_et_contenus() -> list:
-    """[{id, nom, contenu}] de tous les clients (contenu déchiffré)."""
-    return [{"id": c["id"], "nom": c["nom"], "contenu": BASE.lire_client(c["id"])} for c in BASE.clients()]
-
-
-def dernier_ca(contenu: dict):
-    """Dernier chiffre d'affaires connu : celui du tableau importé, sinon celui de la fiche client."""
-    v = contenu.get("veille") or {}
-    if v.get("ca"):
-        return v["ca"]
-    chiffres = (contenu.get("structure") or {}).get("chiffres") or []
-    for ligne in sorted(chiffres, key=lambda l: str(l.get("Exercice", "")), reverse=True):
-        montant = clients_io.montant_euros(ligne.get("CA global HT", ""))
-        if montant:
-            return montant
-    return None
-
-
-def clients_pour_veille() -> list:
-    return [{"id": c["id"], "nom": c["nom"], "mots_cles": (c["contenu"].get("veille") or {}).get("mots_cles") or [],
-             "statut": (c["contenu"].get("veille") or {}).get("statut", ""), "ca": dernier_ca(c["contenu"])}
-            for c in clients_et_contenus()]
-
-
 with t_clients:
     entete("upload", "Importer un tableau de clients")
     st.caption("Fichier .xlsx ou .csv, une ligne par client. Colonnes reconnues : Client, Statut des infos, "
@@ -705,6 +733,79 @@ with t_clients:
                 BASE.enregistrer_client(avant["id"], contenu_c, QUI)
         st.caption(":material/edit: Statut, mots-clés et « ce qui manque » se modifient directement dans le tableau. "
                    "Le détail (CA, références, assurances…) est dans l'onglet « Fiche client ».")
+
+
+# ---------- Coffre de documents des clients ----------
+with t_documents:
+    entete("lock", "Coffre de documents")
+    st.caption("Dépose les pièces de chaque client avec leur date de fin de validité. L'accueil t'alerte "
+               f"{coffre.ALERTE_JOURS} jours avant l'expiration, et le client passe en « Complet » quand toutes "
+               "les pièces obligatoires sont valables (" + ", ".join(coffre.OBLIGATOIRES) + ").")
+    noms_doc = {c["id"]: c["nom"] for c in clients_et_contenus()}
+    if not noms_doc:
+        st.info("Importe d'abord tes clients (onglet Clients).", icon=":material/info:")
+    else:
+        cid_doc = st.selectbox("Client", list(noms_doc), key="coffre_client", format_func=lambda x: noms_doc[x])
+        contenu_doc = BASE.lire_client(cid_doc)
+        pieces_doc = contenu_doc.get("coffre") or []
+
+        with st.container(border=True):
+            st.markdown("**:material/note_add: Ajouter un document**")
+            c1, c2 = st.columns(2)
+            type_doc = c1.selectbox("Type", list(coffre.TYPES), key="coffre_type")
+            fichier_doc = c2.file_uploader("Fichier (PDF ou photo)", type=["pdf", "png", "jpg", "jpeg"],
+                                           key=f"coffre_fichier_{st.session_state.get('coffre_n', 0)}")
+            d1, d2 = st.columns(2)
+            date_doc = d1.date_input("Date du document", value=None, format="DD/MM/YYYY", key="coffre_date")
+            fin_auto = coffre.fin_proposee(type_doc, date_doc)
+            fin_doc = d2.date_input("Valable jusqu'au", value=fin_auto, format="DD/MM/YYYY",
+                                    key=f"coffre_fin_{type_doc}_{date_doc}",
+                                    help=coffre.TYPES[type_doc][2] or "Laisse vide s'il n'y a pas de date de fin.")
+            if st.button("Ajouter au coffre", icon=":material/lock:", type="primary", disabled=not fichier_doc):
+                donnees = fichier_doc.getvalue()
+                if len(donnees) > coffre.TAILLE_MAX:
+                    st.error("Fichier trop lourd (10 Mo maximum).")
+                else:
+                    piece = coffre.nouvelle_piece(type_doc, fichier_doc.name, date_doc, fin_doc, QUI)
+                    BASE.ecrire_parametre(f"coffre_{piece['id']}",
+                                          {"nom": fichier_doc.name, "b64": base64.b64encode(donnees).decode()}, QUI)
+                    pieces_doc.append(piece)
+                    contenu_doc["coffre"] = pieces_doc
+                    contenu_doc.setdefault("veille", {})["statut"] = coffre.statut_client(pieces_doc)
+                    BASE.enregistrer_client(cid_doc, contenu_doc, QUI)
+                    st.session_state.coffre_n = st.session_state.get("coffre_n", 0) + 1
+                    st.rerun()
+
+        manque_doc = coffre.manquants(pieces_doc)
+        if manque_doc:
+            st.warning("Pièces obligatoires manquantes ou expirées : " + ", ".join(manque_doc) + ".",
+                       icon=":material/assignment_late:")
+        elif pieces_doc:
+            st.success("Toutes les pièces obligatoires sont valables : client « Complet ».",
+                       icon=":material/verified:")
+        couleurs_etat = {"Valable": "green", "Expire bientôt": "orange", "Expiré": "red", "Sans date de fin": "gray"}
+        for piece in sorted(pieces_doc, key=lambda p: (p["type"], p.get("fin", "")), reverse=True):
+            e = coffre.etat(piece)
+            j_p = coffre.jours_restants(piece)
+            with st.container(border=True):
+                g, m, d = st.columns([5, 2, 2])
+                g.markdown(f"**{piece['type']}**  \n:{couleurs_etat[e]}[{e}"
+                           + (f" · {j_p} j" if j_p is not None and j_p >= 0 else "") + "]"
+                           + (f" · fin le {coffre.date_fr(piece['fin'])}" if piece.get("fin") else "")
+                           + f"  \n:gray[{piece['fichier']} · ajouté le {piece['ajoute_le']} par {piece['par']}]")
+                if m.button("Télécharger", icon=":material/download:", key=f"coffre_dl_{piece['id']}"):
+                    st.session_state[f"coffre_ouvert_{piece['id']}"] = True
+                if st.session_state.get(f"coffre_ouvert_{piece['id']}"):
+                    stocke = BASE.lire_parametre(f"coffre_{piece['id']}") or {}
+                    if stocke.get("b64"):
+                        m.download_button("Enregistrer", data=base64.b64decode(stocke["b64"]),
+                                          file_name=stocke.get("nom", piece["fichier"]), key=f"coffre_dl2_{piece['id']}")
+                if d.button("Supprimer", icon=":material/delete:", key=f"coffre_del_{piece['id']}"):
+                    BASE.supprimer_parametre(f"coffre_{piece['id']}", QUI)
+                    contenu_doc["coffre"] = [p for p in pieces_doc if p["id"] != piece["id"]]
+                    contenu_doc.setdefault("veille", {})["statut"] = coffre.statut_client(contenu_doc["coffre"])
+                    BASE.enregistrer_client(cid_doc, contenu_doc, QUI)
+                    st.rerun()
 
 
 # ---------- Veille : journal d'annonces -> avis -> clients concernés ----------
@@ -804,7 +905,8 @@ with t_veille:
                petite=True)
         noms_cl = {c["id"]: c["nom"] for c in BASE.clients()}
         modifie_v = False
-        for i, a in a_afficher:
+        limite_v = st.session_state.get("veille_limite", 20)
+        for i, a in a_afficher[:limite_v]:
             j_r = veille.jours_restants(a)
             delai = "" if j_r is None else (" · :red[expiré]" if j_r < 0 else f" · **J-{j_r}**")
             with st.container(border=True):
@@ -854,6 +956,10 @@ with t_veille:
                         modifie_v = True
                 else:
                     st.caption(":material/block: Écarté")
+        if len(a_afficher) > limite_v and st.button(f"Afficher 20 avis de plus ({len(a_afficher) - limite_v} restants)",
+                                                     icon=":material/expand_more:"):
+            st.session_state.veille_limite = limite_v + 20
+            st.rerun()
         if modifie_v:
             for a in avis_tous:
                 a.pop("clients", None)
