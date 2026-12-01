@@ -11,10 +11,10 @@ import importlib
 import streamlit as st
 from dotenv import load_dotenv
 
-import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille, veille_en_ligne, veille_ted, coffre
+import clients_io, coherence, controle, depot, devis, dossier_io, fiche_client, formulaires, export_word, extraction, llm_client, mail_client, matrice, memoire, prompts_ao, qualification, relances, rendu, stockage, veille, veille_en_ligne, veille_ted, coffre, suivi
 for _module in (export_word, extraction, llm_client, mail_client, matrice, prompts_ao, dossier_io, stockage,
                 qualification, devis, memoire, rendu, relances, controle, fiche_client, formulaires, depot,
-                coherence, veille, clients_io, veille_en_ligne, veille_ted, coffre):
+                coherence, veille, clients_io, veille_en_ligne, veille_ted, coffre, suivi):
     importlib.reload(_module)  # toujours la version la plus récente déposée sur GitHub
 
 import base64
@@ -44,7 +44,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v18 (01/12/2026)"
+VERSION = "v18.1 (01/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -175,7 +175,7 @@ def secret(nom: str) -> str:
 CHAMPS_ANALYSE = ("pieces", "fiche_flash", "go_no_go", "exigences", "exigences_brutes", "matrice",
                   "checklist", "mail_brouillon", "journal_mails", "chronos", "dc1_dc2",
                   "type_marche", "devis_lignes", "devis_infos", "memoire_criteres", "memoire_plan",
-                  "memoire_sections", "memoire_notation", "rendu_infos", "demandes")
+                  "memoire_sections", "memoire_notation", "rendu_infos", "demandes", "suivi")
 
 
 @st.cache_resource
@@ -533,9 +533,9 @@ def envoyer_trace(destinataire: str, objet: str, corps: str, copie: str = "", pj
     return True
 
 
-t_accueil, t_clients, t_documents, t_veille, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu = st.tabs(
+t_accueil, t_clients, t_documents, t_veille, t_suivi, t_dossier, t_fiche, t_client, t_exigences, t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu = st.tabs(
     [":material/dashboard: Mes dossiers", ":material/groups: Clients", ":material/lock: Documents",
-     ":material/radar: Veille",
+     ":material/radar: Veille", ":material/timeline: Suivi",
      ":material/upload_file: Dossier", ":material/badge: Fiche client",
      ":material/thumbs_up_down: Go/no-go",
      ":material/checklist: Exigences", ":material/table_chart: Matrice", ":material/assignment: Candidature",
@@ -642,6 +642,22 @@ with t_accueil:
                                 contenu_d["journal_mails"] = journal_d
                                 BASE.enregistrer_dossier(d["client_id"], d["id"], contenu_d, QUI)
                                 st.rerun()
+        actions = []
+        for d in tous:
+            try:
+                s_a = (st.session_state.suivi if d["id"] == dossier_id
+                       else (BASE.lire_dossier(d["client_id"], d["id"]).get("suivi")))
+            except Exception:
+                continue
+            if s_a and s_a.get("prochaine_action"):
+                actions.append((suivi.jours_avant(s_a.get("echeance")), d, s_a))
+        if actions:
+            entete("flag", f"Prochaines actions ({len(actions)})")
+            for j_ac, d, s_a in sorted(actions, key=lambda x: (x[0] is None, x[0] if x[0] is not None else 0)):
+                quand = "" if j_ac is None else (f" · :red[en retard de {-j_ac} j]" if j_ac < 0 else
+                                                 (" · **aujourd'hui**" if j_ac == 0 else f" · dans {j_ac} j"))
+                st.markdown(f":material/flag: **{d['client']}** · {d['nom']} — {s_a['prochaine_action']}"
+                            + (f" ({suivi.date_fr(s_a['echeance'])})" if s_a.get("echeance") else "") + quand)
         entete("view_list", "Suivi des dossiers")
         tableau = [{"id": d["id"], "Client": d["client"], "Dossier": d["nom"], "Statut": d["statut"],
                     "Date limite": d["date_limite"], "Mis à jour": d["maj_le"][:16], "Par": d["maj_par"]}
@@ -806,6 +822,141 @@ with t_documents:
                     contenu_doc.setdefault("veille", {})["statut"] = coffre.statut_client(contenu_doc["coffre"])
                     BASE.enregistrer_client(cid_doc, contenu_doc, QUI)
                     st.rerun()
+
+
+# ---------- Suivi d'un dossier de A à Z ----------
+def creer_dossier_existant_cb():
+    ss = st.session_state
+    cid_e, nom_e = ss.get("ex_client"), (ss.get("ex_nom") or "").strip()
+    if not (cid_e and nom_e):
+        ss.msg_existant = "Choisis le client et donne un nom au dossier."
+        return
+    s_e = suivi.vide()
+    s_e.update(acheteur=ss.get("ex_acheteur", ""), reference=ss.get("ex_reference", ""),
+               plateforme=ss.get("ex_plateforme", ""), montant=ss.get("ex_montant", ""),
+               prochaine_action=ss.get("ex_action", ""),
+               echeance=ss["ex_echeance"].isoformat() if ss.get("ex_echeance") else "")
+    if ss.get("ex_depot"):
+        s_e["etapes"]["Dossier déposé"] = ss["ex_depot"].isoformat()
+    did_e = BASE.creer_dossier(cid_e, nom_e, QUI)
+    contenu_e = json.loads(exporter_dossier({"suivi": s_e}, nom_e).decode("utf-8"))
+    contenu_e.pop("enregistre_le", None)
+    BASE.enregistrer_dossier(cid_e, did_e, contenu_e, QUI)
+    BASE.maj_suivi(did_e, ss.get("ex_statut") or "Déposé",
+                   ss["ex_limite"].strftime("%d/%m/%Y") if ss.get("ex_limite") else "", QUI)
+    ss.client_choisi, ss.dossier_choisi = cid_e, did_e
+    for k in ("ex_nom", "ex_acheteur", "ex_reference", "ex_plateforme", "ex_montant", "ex_action"):
+        ss[k] = ""
+    ss.msg_existant = ""
+
+
+with t_suivi:
+    if not (client_id and dossier_id):
+        entete("add_task", "Ajouter un dossier déjà en cours")
+        st.caption("Pour suivre un dossier préparé hors de l'appli (ex. EDM déposé le 15/11). "
+                   "Sinon, choisis un dossier dans le menu de gauche pour voir son suivi.")
+        noms_ex = {c["id"]: c["nom"] for c in BASE.clients()}
+        e1, e2 = st.columns(2)
+        e1.selectbox("Client", [None] + list(noms_ex), key="ex_client",
+                     format_func=lambda x: "— Choisir —" if x is None else noms_ex[x])
+        e2.text_input("Nom du dossier", key="ex_nom", placeholder="ex. EDM – Réseaux BT phase 2")
+        e3, e4 = st.columns(2)
+        e3.text_input("Acheteur", key="ex_acheteur")
+        e4.text_input("Référence de la consultation", key="ex_reference")
+        e5, e6 = st.columns(2)
+        e5.text_input("Plateforme de dépôt", key="ex_plateforme", placeholder="ex. AWS (marches-publics.info)")
+        e6.text_input("Montant estimé", key="ex_montant")
+        e7, e8, e9 = st.columns(3)
+        e7.selectbox("Statut", STATUTS_DOSSIER, index=STATUTS_DOSSIER.index("Déposé"), key="ex_statut")
+        e8.date_input("Date limite", value=None, format="DD/MM/YYYY", key="ex_limite")
+        e9.date_input("Déposé le", value=None, format="DD/MM/YYYY", key="ex_depot")
+        e10, e11 = st.columns([2, 1])
+        e10.text_input("Prochaine action", key="ex_action", placeholder="ex. Envoyer les attestations d'assurance")
+        e11.date_input("Pour le", value=None, format="DD/MM/YYYY", key="ex_echeance")
+        st.button("Créer le dossier et son suivi", icon=":material/add_task:", type="primary",
+                  on_click=creer_dossier_existant_cb)
+        if st.session_state.get("msg_existant"):
+            st.warning(st.session_state.msg_existant)
+    else:
+        s_d = suivi.completer(st.session_state.suivi)
+        ligne_d = next((d for d in BASE.dossiers(client_id) if d["id"] == dossier_id), None)
+        faites, total, derniere = suivi.avancement(s_d)
+        entete("timeline", f"Suivi : {noms_dossiers.get(dossier_id, '')}")
+        st.progress(faites / total, text=f"{faites}/{total} étapes" + (f" · dernière : {derniere}" if derniere else ""))
+
+        with st.container(border=True):
+            st.markdown("**:material/info: Informations clés**")
+            i1, i2 = st.columns(2)
+            s_d["acheteur"] = i1.text_input("Acheteur", value=s_d["acheteur"], key=f"sv_ach_{dossier_id}")
+            s_d["reference"] = i2.text_input("Référence", value=s_d["reference"], key=f"sv_ref_{dossier_id}")
+            i3, i4 = st.columns(2)
+            s_d["plateforme"] = i3.text_input("Plateforme", value=s_d["plateforme"], key=f"sv_pla_{dossier_id}")
+            s_d["montant"] = i4.text_input("Montant estimé", value=s_d["montant"], key=f"sv_mon_{dossier_id}")
+            if ligne_d:
+                i5, i6 = st.columns(2)
+                statut_d = i5.selectbox("Statut", STATUTS_DOSSIER, index=STATUTS_DOSSIER.index(ligne_d["statut"])
+                                        if ligne_d["statut"] in STATUTS_DOSSIER else 0, key=f"sv_st_{dossier_id}")
+                limite_d = i6.text_input("Date limite (JJ/MM/AAAA)", value=ligne_d["date_limite"] or "",
+                                         key=f"sv_lim_{dossier_id}")
+                if (statut_d, limite_d) != (ligne_d["statut"], ligne_d["date_limite"] or ""):
+                    BASE.maj_suivi(dossier_id, statut_d, limite_d, QUI)
+                    ligne_d = dict(ligne_d, statut=statut_d, date_limite=limite_d)
+
+        with st.container(border=True):
+            st.markdown("**:material/flag: Prochaine action**")
+            p1, p2 = st.columns([2, 1])
+            s_d["prochaine_action"] = p1.text_input("Quoi", value=s_d["prochaine_action"], key=f"sv_act_{dossier_id}")
+            ech = p2.date_input("Pour le", value=date.fromisoformat(s_d["echeance"]) if s_d["echeance"] else None,
+                                format="DD/MM/YYYY", key=f"sv_ech_{dossier_id}")
+            s_d["echeance"] = ech.isoformat() if ech else ""
+
+        with st.container(border=True):
+            st.markdown("**:material/checklist: Étapes**")
+            for etape in suivi.ETAPES:
+                c_e, d_e = st.columns([3, 2])
+                fait = c_e.checkbox(etape, value=bool(s_d["etapes"].get(etape)), key=f"sv_et_{dossier_id}_{etape}")
+                if fait:
+                    jour = d_e.date_input("Le", value=date.fromisoformat(s_d["etapes"][etape]) if s_d["etapes"].get(etape)
+                                          else date.today(), format="DD/MM/YYYY", label_visibility="collapsed",
+                                          key=f"sv_dt_{dossier_id}_{etape}")
+                    nouveau = etape not in s_d["etapes"]
+                    s_d["etapes"][etape] = (jour or date.today()).isoformat()
+                    if nouveau and ligne_d:
+                        statut_n = suivi.statut_apres(ligne_d["statut"], etape)
+                        if statut_n != ligne_d["statut"]:
+                            BASE.maj_suivi(dossier_id, statut_n, ligne_d["date_limite"] or "", QUI)
+                            ligne_d = dict(ligne_d, statut=statut_n)
+                else:
+                    s_d["etapes"].pop(etape, None)
+
+        with st.container(border=True):
+            st.markdown("**:material/forum: Journal du dossier**")
+            j1, j2 = st.columns([2, 1])
+            type_ev = j1.selectbox("Type", suivi.TYPES_EVENEMENT, key=f"sv_tev_{dossier_id}")
+            jour_ev = j2.date_input("Date", value=date.today(), format="DD/MM/YYYY", key=f"sv_jev_{dossier_id}")
+            n_ev = st.session_state.get("sv_n", 0)
+            texte_ev = st.text_area("Ce qui s'est passé", key=f"sv_txt_{dossier_id}_{n_ev}", height=80,
+                                    placeholder="ex. EDM demande les attestations d'assurance avant le 04/12 16h30")
+            fichier_ev = st.file_uploader("Pièce jointe (facultatif)", key=f"sv_fic_{dossier_id}_{n_ev}")
+            if st.button("Ajouter au journal", icon=":material/post_add:", disabled=not texte_ev.strip()):
+                ev = suivi.evenement(type_ev, texte_ev, jour_ev or date.today(), QUI,
+                                     fichier_ev.name if fichier_ev else "")
+                if fichier_ev:
+                    BASE.ecrire_parametre(f"suivi_{ev['id']}", {"nom": fichier_ev.name,
+                                          "b64": base64.b64encode(fichier_ev.getvalue()).decode()}, QUI)
+                s_d["journal"].append(ev)
+                st.session_state.sv_n = n_ev + 1
+            for ev in sorted(s_d["journal"], key=lambda e: (e["date"], e["saisi_le"]), reverse=True):
+                st.markdown(f"**{suivi.date_fr(ev['date'])}** · {ev['type']} — {ev['texte']}"
+                            + (f"  \n:material/attach_file: {ev['fichier']}" if ev["fichier"] else "")
+                            + f"  \n:gray[{ev['par']}]")
+                if ev["fichier"] and st.button("Télécharger la pièce", key=f"sv_dl_{ev['id']}",
+                                               icon=":material/download:"):
+                    stocke = BASE.lire_parametre(f"suivi_{ev['id']}") or {}
+                    if stocke.get("b64"):
+                        st.download_button("Enregistrer", data=base64.b64decode(stocke["b64"]),
+                                           file_name=stocke.get("nom", ev["fichier"]), key=f"sv_dl2_{ev['id']}")
+        st.session_state.suivi = s_d
 
 
 # ---------- Veille : journal d'annonces -> avis -> clients concernés ----------
