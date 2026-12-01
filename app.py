@@ -43,7 +43,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v17.2 (30/11/2026)"
+VERSION = "v17.3 (01/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -735,9 +735,27 @@ with t_veille:
         st.info("Aucun avis pour l'instant.", icon=":material/inbox:")
     else:
         veille.rapprocher(avis_tous, clients_pour_veille())
-        voir_ecartes = st.toggle("Afficher aussi les avis écartés et expirés", key="veille_tout")
-        a_afficher = [(i, a) for i, a in enumerate(avis_tous)
-                      if voir_ecartes or (a.get("statut") != "Écarté" and (veille.jours_restants(a) or 0) >= 0)]
+        noms_filtre = {c["id"]: c["nom"] for c in BASE.clients()}
+        f1, f2, f3 = st.columns([3, 2, 2])
+        filtre_client = f1.selectbox("Client", [None, "aucun"] + list(noms_filtre), key="veille_filtre_client",
+                                     format_func=lambda x: "Tous les avis" if x is None else (
+                                         "Avis avec au moins un client" if x == "aucun" else noms_filtre.get(x, x)))
+        delai_min = f2.number_input("Délai minimum (jours)", min_value=0, max_value=60, value=5, step=1,
+                                    key="veille_delai", help="Masque les avis trop proches de leur date limite "
+                                                             "pour y répondre sérieusement.")
+        voir_ecartes = f3.toggle("Afficher les avis écartés et expirés", key="veille_tout")
+
+        def garder(a) -> bool:
+            j_a = veille.jours_restants(a)
+            if not voir_ecartes and (a.get("statut") == "Écarté" or (j_a is not None and j_a < delai_min)):
+                return False
+            if filtre_client == "aucun":
+                return bool(a["clients"])
+            if filtre_client:
+                return any(c["client_id"] == filtre_client for c in a["clients"])
+            return True
+
+        a_afficher = [(i, a) for i, a in enumerate(avis_tous) if garder(a)]
         a_afficher.sort(key=lambda x: (not x[1]["clients"], veille.jours_restants(x[1]) is None,
                                        veille.jours_restants(x[1]) or 0))
         cartes([("article", "Avis à suivre", len(a_afficher), MARINE),
