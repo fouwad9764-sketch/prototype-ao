@@ -44,7 +44,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v19.2 (02/12/2026)"
+VERSION = "v20 (02/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -321,6 +321,7 @@ def ouvrir_dossier_cb(cid: str, did: str | None, aller_mp: bool = False):
     st.session_state.client_choisi, st.session_state.dossier_choisi = cid, did
     if aller_mp:
         st.session_state.espace = "mp"
+        st.session_state.mp_vue = "dossiers"
 
 
 def fermer_dossier_cb():
@@ -513,12 +514,12 @@ if dossier_id:
 st.markdown(f'<div class="bandeau"><div><div class="titre">Pôle Marchés Publics</div>'
             f'<div class="sous">Sola Conseils · tout résultat est un brouillon à valider</div></div>'
             f'<div>{"".join(_puces)}</div></div>', unsafe_allow_html=True)
-if st.session_state.pieces or dossier_id:
+def afficher_pastilles():
+    """Avancement du dossier ouvert (affiché seulement dans Marchés publics → Dossiers)."""
     _etapes = [("upload_file", "DCE", "pieces"), ("bolt", "Fiche flash", "fiche_flash"),
                ("category", "Type", "type_marche"), ("thumbs_up_down", "Go/no-go", "go_no_go"),
-               ("checklist", "Exigences", "exigences"), ("table_chart", "Matrice", "matrice"),
-               ("badge", "DC1/DC2", "dc1_dc2"), ("edit_document", "Mémoire", "memoire_sections"),
-               ("request_quote", "Devis", "devis_infos"), ("summarize", "Compte rendu", "rendu_infos")]
+               ("checklist", "Conformité", "matrice"), ("badge", "DC1/DC2", "dc1_dc2"),
+               ("edit_document", "Mémoire", "memoire_sections"), ("request_quote", "Devis", "devis_infos")]
     st.markdown('<div class="etapes">' + "".join(
         f'<span class="etape{" ok" if st.session_state.get(k) else ""}">'
         f'{ms("check_circle" if st.session_state.get(k) else i)} {t}</span>' for i, t, k in _etapes)
@@ -585,7 +586,7 @@ def envoyer_trace(destinataire: str, objet: str, corps: str, copie: str = "", pj
     return True
 
 
-t_mp_dossiers = None
+t_mp_dossiers = t_mp_gestion = t_suivi_liste = None
 (t_accueil, t_pilotage, t_clients, t_documents, t_fiche, t_veille, t_suivi, t_dossier, t_client, t_exigences,
  t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu) = (None,) * 17
 if espace == "tdb":
@@ -594,26 +595,50 @@ elif espace == "clients":
     t_clients, t_documents, t_fiche = st.tabs([":material/groups: Liste des clients", ":material/lock: Documents",
                                                ":material/badge: Fiche client"])
 elif espace == "mp":
-    if client_id and dossier_id:
-        b1, b2 = st.columns([5, 1])
-        b1.markdown(f":material/folder_open: **{noms_clients.get(client_id, '')}** · {noms_dossiers.get(dossier_id, '')}")
-        b2.button("Fermer", icon=":material/close:", on_click=fermer_dossier_cb, key="bandeau_fermer")
+    VUES_MP = {"veille": ":material/radar: Veille", "dossiers": ":material/folder_copy: Dossiers",
+               "suivi": ":material/timeline: Suivi"}
+    if not st.session_state.get("mp_vue"):
+        st.session_state.mp_vue = "dossiers"
+    vue_mp = st.segmented_control("Vue", list(VUES_MP), format_func=lambda k: VUES_MP[k], key="mp_vue",
+                                  label_visibility="collapsed") or "dossiers"
+    ouvert_mp = bool(client_id and dossier_id)
+    nom_ouvert = (f"{noms_clients.get(client_id, '')} · {noms_dossiers.get(dossier_id, '').split(' · ')[0]}"
+                  if ouvert_mp else "")
+    if vue_mp == "veille":
+        t_veille = st.container()
+    elif vue_mp == "dossiers":
+        if not ouvert_mp:
+            t_mp_dossiers = st.container()
+        else:
+            f1, f2 = st.columns([5, 1])
+            f1.markdown(f":material/folder_copy: **Dossiers** › {nom_ouvert}")
+            f2.button("Dossiers", icon=":material/arrow_back:", on_click=fermer_dossier_cb, key="fil_dossiers")
+            afficher_pastilles()
+            g_analyser, g_rediger, g_deposer = st.tabs(
+                [":material/search: 1. Analyser", ":material/edit_document: 2. Rédiger", ":material/inventory_2: 3. Déposer"])
+            with g_analyser:
+                t_dossier, t_client = st.tabs([":material/upload_file: DCE et fiche flash",
+                                               ":material/thumbs_up_down: Go/no-go"])
+            with g_rediger:
+                t_candidature, t_memoire, t_devis = st.tabs(
+                    [":material/assignment: Candidature", ":material/edit_document: Mémoire",
+                     ":material/request_quote: Devis"])
+            with g_deposer:
+                t_conformite, t_depot, t_export = st.tabs(
+                    [":material/checklist: Checklist de conformité", ":material/inventory_2: Pièces et dépôt",
+                     ":material/download: Export"])
+                t_exigences = t_matrice = t_conformite
+            t_mp_gestion = st.container()
     else:
-        st.caption(":material/info: Aucun dossier ouvert : ouvre-le ou crée-le dans l'onglet **Dossiers**.")
-    t_mp_dossiers, t_veille, g_analyser, g_rediger, g_deposer, g_suivre = st.tabs(
-        [":material/folder_copy: Dossiers", ":material/radar: Veille", ":material/search: 1. Analyser", ":material/edit_document: 2. Rédiger",
-         ":material/inventory_2: 3. Déposer", ":material/timeline: 4. Suivre"])
-    with g_analyser:
-        t_dossier, t_client, t_exigences, t_matrice = st.tabs(
-            [":material/upload_file: Import du DCE", ":material/thumbs_up_down: Go/no-go",
-             ":material/checklist: Exigences", ":material/table_chart: Matrice"])
-    with g_rediger:
-        t_candidature, t_memoire, t_devis = st.tabs(
-            [":material/assignment: Candidature", ":material/edit_document: Mémoire", ":material/request_quote: Devis"])
-    with g_deposer:
-        t_depot, t_export = st.tabs([":material/inventory_2: Pièces et dépôt", ":material/download: Export"])
-    with g_suivre:
-        t_suivi, t_rendu = st.tabs([":material/timeline: Suivi du dossier", ":material/summarize: Compte rendu"])
+        if not ouvert_mp:
+            t_suivi_liste = st.container()
+            t_suivi = st.container()
+        else:
+            f1, f2 = st.columns([5, 1])
+            f1.markdown(f":material/timeline: **Suivi** › {nom_ouvert}")
+            f2.button("Suivi", icon=":material/arrow_back:", on_click=fermer_dossier_cb, key="fil_suivi")
+            t_suivi, t_rendu = st.tabs([":material/timeline: Étapes, pièces et journal",
+                                        ":material/summarize: Compte rendu client"])
 else:
     entete("construction", ESPACES[espace].split(": ", 1)[-1] + " : espace en préparation")
     st.info("Cet espace sera construit à partir des besoins recueillis auprès de l'équipe (formulaire en cours). "
@@ -1284,17 +1309,6 @@ if t_mp_dossiers is not None:
             if st.session_state.get("msg_nd"):
                 st.warning(st.session_state.msg_nd)
 
-        if client_id and dossier_id:
-            with st.expander("Dossier ouvert : renommer ou rattacher à un autre client", icon=":material/edit:"):
-                r1, r2 = st.columns(2)
-                r1.text_input("Nouveau nom", key=f"rn_{dossier_id}",
-                              value=noms_dossiers.get(dossier_id, "").split(" · ")[0])
-                r1.button("Renommer", icon=":material/edit:", on_click=renommer_dossier_cb, args=(dossier_id,))
-                r2.selectbox("Client du dossier", list(clients_nd), key=f"cc_{dossier_id}",
-                             index=list(clients_nd).index(client_id), format_func=lambda x: clients_nd[x])
-                r2.button("Rattacher à ce client", icon=":material/swap_horiz:", on_click=changer_client_cb,
-                          args=(dossier_id,))
-
         tous_md = BASE.dossiers()
         f1, f2 = st.columns(2)
         filtre_c = f1.selectbox("Client", [None] + list(clients_nd), key="md_client",
@@ -1325,6 +1339,51 @@ if t_mp_dossiers is not None:
                 else:
                     b.button("Ouvrir", key=f"md_o_{d['id']}", type="primary", on_click=ouvrir_dossier_cb,
                              args=(d["client_id"], d["id"]))
+
+
+if t_mp_gestion is not None:
+    with t_mp_gestion:
+        clients_nd = {c["id"]: c["nom"] for c in BASE.clients()}
+        with st.expander("Dossier ouvert : renommer ou rattacher à un autre client", icon=":material/edit:"):
+            r1, r2 = st.columns(2)
+            r1.text_input("Nouveau nom", key=f"rn_{dossier_id}",
+                          value=noms_dossiers.get(dossier_id, "").split(" · ")[0])
+            r1.button("Renommer", icon=":material/edit:", on_click=renommer_dossier_cb, args=(dossier_id,))
+            r2.selectbox("Client du dossier", list(clients_nd), key=f"cc_{dossier_id}",
+                         index=list(clients_nd).index(client_id), format_func=lambda x: clients_nd[x])
+            r2.button("Rattacher à ce client", icon=":material/swap_horiz:", on_click=changer_client_cb,
+                      args=(dossier_id,))
+
+
+
+# ---------- Marchés publics → Suivi : tous les dossiers ----------
+if t_suivi_liste is not None:
+    with t_suivi_liste:
+        entete("timeline", "Suivi de tous les dossiers")
+        tous_sl = BASE.dossiers()
+        if not tous_sl:
+            st.info("Aucun dossier. Crée-le dans Dossiers, ou ajoute ci-dessous un dossier déjà en cours.",
+                    icon=":material/info:")
+        filtre_sl = st.multiselect("Statut", STATUTS_DOSSIER, key="sl_statut", placeholder="Tous les statuts")
+        for d in sorted([d for d in tous_sl if not filtre_sl or d["statut"] in filtre_sl],
+                        key=lambda d: (d["statut"] in ("Gagné", "Perdu", "No-go", "Abandonné"),
+                                       pilotage.lire_date(d["date_limite"]) or date.max)):
+            try:
+                s_sl = suivi.completer((BASE.lire_dossier(d["client_id"], d["id"]) or {}).get("suivi"))
+            except Exception:
+                s_sl = suivi.vide()
+            fait_sl, total_sl, der_sl = suivi.avancement(s_sl)
+            with st.container(border=True):
+                a, b = st.columns([5, 1])
+                a.markdown(f"**{d['nom']}**  \n:material/apartment: {d['client']} · {d['statut']}"
+                           + (f" · limite {d['date_limite']}" if d["date_limite"] else "")
+                           + (f"  \n:material/checklist: {der_sl} ({fait_sl}/{total_sl})" if der_sl else "")
+                           + (f"  \n:material/flag: {s_sl['prochaine_action']}"
+                              + (f" ({suivi.date_fr(s_sl['echeance'])})" if s_sl["echeance"] else "")
+                              if s_sl["prochaine_action"] else ""))
+                b.button("Voir", key=f"sl_o_{d['id']}", type="primary", on_click=ouvrir_dossier_cb,
+                         args=(d["client_id"], d["id"]))
+        st.divider()
 
 
 if t_veille is not None:
@@ -1393,19 +1452,26 @@ if t_veille is not None:
             veille.rapprocher(avis_tous, clients_pour_veille())
             noms_filtre = {c["id"]: c["nom"] for c in BASE.clients()}
             f1, f2, f3 = st.columns([3, 2, 2])
-            filtre_client = f1.selectbox("Client", ["prio", None, "aucun"] + list(noms_filtre), key="veille_filtre_client",
-                                         format_func=lambda x: "🎯 Prioritaires (règle du pôle)" if x == "prio" else (
-                                             "Tous les avis" if x is None else (
-                                                 "Avis avec au moins un client" if x == "aucun" else noms_filtre.get(x, x))))
+            LIBELLES_F = {"jour": "Veille du jour", "retenus": "⭐ Retenus", "prio": "🎯 Prioritaires (règle du pôle)",
+                          None: "Tous les avis", "aucun": "Avis avec au moins un client"}
+            filtre_client = f1.selectbox("Afficher", ["jour", "retenus", "prio", None, "aucun"] + list(noms_filtre),
+                                         key="veille_filtre_client",
+                                         format_func=lambda x: LIBELLES_F.get(x) or noms_filtre.get(x, x))
             delai_min = f2.number_input("Délai minimum (jours)", min_value=0, max_value=60, value=veille.DELAI_MINI, step=1,
                                         key="veille_delai", help="Masque les avis trop proches de leur date limite "
                                                                  "pour y répondre sérieusement.")
             voir_ecartes = f3.toggle("Afficher les avis écartés et expirés", key="veille_tout")
 
             def garder(a) -> bool:
+                if filtre_client == "retenus":
+                    return a.get("statut") == "Retenu"
                 j_a = veille.jours_restants(a)
                 if not voir_ecartes and (a.get("statut") == "Écarté" or (j_a is not None and j_a < delai_min)):
                     return False
+                if filtre_client == "jour":
+                    return a.get("ajoute_le") == date.today().strftime("%d/%m/%Y")
+                if filtre_client == "retenus":
+                    return a.get("statut") == "Retenu"
                 if filtre_client == "prio":
                     return a.get("prioritaire", False)
                 if filtre_client == "aucun":
@@ -1429,7 +1495,8 @@ if t_veille is not None:
                 j_r = veille.jours_restants(a)
                 delai = "" if j_r is None else (" · :red[expiré]" if j_r < 0 else f" · **J-{j_r}**")
                 with st.container(border=True):
-                    st.markdown(("🎯 " if a.get("prioritaire") else "") + f"**{a['intitule'] or 'Sans intitulé'}**  \n"
+                    st.markdown(("⭐ " if a.get("statut") == "Retenu" else "") + ("🎯 " if a.get("prioritaire") else "")
+                                + f"**{a['intitule'] or 'Sans intitulé'}**  \n"
                                 f":material/account_balance: {a['acheteur']}"
                                 f" · {a['type']} · :material/event: {a['date_limite'] or 'date limite ?'}{delai}")
                     details = [x for x in (f"Montant : {a['montant']}" if a["montant"] else "",
@@ -1455,7 +1522,15 @@ if t_veille is not None:
                     if a.get("statut") == "Dossier créé":
                         st.success(f"Dossier créé pour {a.get('dossier_client', '')}.", icon=":material/folder:")
                     elif a.get("statut") != "Écarté":
-                        col_c, col_b1, col_b2 = st.columns([3, 2, 1])
+                        col_c, col_b1, col_b3, col_b2 = st.columns([3, 2, 1, 1])
+                        if a.get("statut") == "Retenu":
+                            if col_b3.button("Retiré", icon=":material/star_border:", key=f"veille_ret_{i}",
+                                             help="Ne plus retenir cet avis"):
+                                a["statut"] = "Nouveau"
+                                modifie_v = True
+                        elif col_b3.button("Retenir", icon=":material/star:", key=f"veille_ret_{i}"):
+                            a["statut"] = "Retenu"
+                            modifie_v = True
                         trouves_ids = [c["client_id"] for c in a["clients"]]
                         proposes = trouves_ids + ([] if trouves_ids else [None]) + [c for c in noms_cl
                                                                                     if c not in trouves_ids]
