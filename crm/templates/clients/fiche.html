@@ -58,4 +58,18 @@
     {% if c.notes %}<h2 class="mt">Notes</h2><p style="white-space:pre-line">{{ c.notes }}</p>{% endif %}
   </section>
 </div>
+
+{% with sections=c.sections_fiche %}{% if sections %}
+<section class="carte mt">
+  <details><summary class="btn">Fiche détaillée (reprise de l'ancienne appli)</summary>
+  {% for s in sections %}
+    <h2 class="mt">{{ s.titre }}</h2>
+    {% if s.couples %}{% for k, v in s.couples %}<div style="padding:3px 0"><span class="discret">{{ k }} :</span> {{ v }}</div>{% endfor %}
+    {% elif s.lignes %}<div class="tableau"><table style="min-width:0"><thead><tr>{% for col in s.colonnes %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for l in s.lignes %}<tr>{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+    {% else %}<p style="white-space:pre-line">{{ s.texte }}</p>{% endif %}
+  {% endfor %}
+  </details>
+</section>
+{% endif %}{% endwith %}
 {% endblock %}

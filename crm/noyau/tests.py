@@ -1,0 +1,146 @@
+"""Reprise de l'ancienne appli : on fabrique une ancienne base au même format (tables + JSON chiffré)."""
+
+import base64
+import json
+import sqlite3
+import tempfile
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+
+from cryptography.fernet import Fernet
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+
+from clients.models import Client, DocumentCoffre
+from marches.models import Avis, Dossier, Piece
+from noyau.models import ParametreRepris
+from noyau.reprise import RepriseErreur, reprendre
+
+SCHEMA = [
+    "CREATE TABLE clients (id TEXT PRIMARY KEY, nom TEXT, contenu TEXT, cree_le TEXT, maj_le TEXT, maj_par TEXT)",
+    "CREATE TABLE dossiers (id TEXT PRIMARY KEY, client_id TEXT, nom TEXT, statut TEXT, date_limite TEXT, "
+    "contenu TEXT, cree_le TEXT, maj_le TEXT, maj_par TEXT)",
+    "CREATE TABLE parametres (cle TEXT PRIMARY KEY, contenu TEXT, maj_le TEXT, maj_par TEXT)",
+]
+
+
+def fabriquer_ancienne_base(chemin: Path, cle: str) -> None:
+    f = Fernet(cle.encode())
+    c = lambda v: f.encrypt(json.dumps(v, ensure_ascii=False).encode()).decode()  # noqa: E731
+    fichier = lambda nom, octets: c({"nom": nom, "b64": base64.b64encode(octets).decode()})  # noqa: E731
+    cnx = sqlite3.connect(chemin)
+    for r in SCHEMA:
+        cnx.execute(r)
+    client = {
+        "fiche": "Ancienne fiche en texte libre",
+        "structure": {"identite": {"Raison sociale": "BTP Exemple", "Forme juridique": "SAS",
+                                   "Activité principale": "Voirie", "E-mail de contact": "contact@btp.exemple"},
+                      "chiffres": [{"Exercice": "2024", "CA global HT": "980 000 €"},
+                                   {"Exercice": "2025", "CA global HT": "1 200 000 €"}],
+                      "references": [{"Année": "2025", "Acheteur": "Commune A", "Objet": "Voirie"}], "notes": ""},
+        "veille": {"statut": "Partiel", "mots_cles": ["voirie", "réseaux"], "manque": "URSSAF"},
+        "coffre": [{"id": "c1", "type": "Extrait Kbis", "fichier": "kbis.pdf", "date_doc": "2026-11-01",
+                    "fin": "2027-01-30"},
+                   {"id": "c2", "type": "Certification / qualification (Qualibat, Qualifelec, Qualiopi…)",
+                    "fichier": "qualibat.pdf", "date_doc": "", "fin": ""}],
+    }
+    cnx.execute("INSERT INTO clients VALUES ('a1', 'BTP Exemple', ?, '', '', '')", (c(client),))
+    dossier = {
+        "fiche_flash": "# Fiche flash\nAnalyse du DCE…", "go_no_go": "GO", "dc1_dc2": {"x": 1},
+        "pieces": [{"nom": "RC.pdf", "texte": "Règlement…"}],
+        "suivi": {"acheteur": "Commune B", "reference": "2026-18", "montant": "250 000 €",
+                  "etapes": {"Avis repéré": "2026-10-01", "Go décidé": "2026-10-05", "Dossier déposé": "2026-11-03"},
+                  "journal": [{"id": "e1", "date": "2026-11-03", "type": "Dépôt sur la plateforme",
+                               "texte": "Déposé sur PLACE", "fichier": "ar.pdf", "par": "Fouwad",
+                               "saisi_le": "03/11/2026 10:00"}],
+                  "pieces": [{"id": "p1", "categorie": "Preuves de dépôt", "fichier": "accuse.pdf"},
+                             {"id": "p2", "categorie": "Pièces déposées", "fichier": "perdu.pdf"}],
+                  "prochaine_action": "Relancer", "echeance": "2026-12-10"},
+    }
+    cnx.execute("INSERT INTO dossiers VALUES ('d1', 'a1', 'Voirie lot 2', 'Déposé', '15/11/2026', ?, '', '', '')",
+                (c(dossier),))
+    params = {
+        "coffre_c1": fichier("kbis.pdf", b"%PDF kbis"),
+        "pdos_p1": fichier("accuse.pdf", b"%PDF ar"),
+        "suivi_e1": fichier("ar.pdf", b"%PDF ar2"),
+        "veille_avis": c([{"acheteur": "Commune C", "intitule": "Travaux de voirie", "date_limite": "20/12/2026 12:00",
+                           "montant": "300 000 €", "source": "BOAMP", "reference": "BOAMP 26-1", "statut": "Retenu"},
+                          {"acheteur": "Commune D", "intitule": "Nettoyage", "source": "FMM_2026-11-30.pdf",
+                           "statut": "Écarté"}]),
+        "infos_devis": c({"mentions": "TVA non applicable"}),
+    }
+    for k, v in params.items():
+        cnx.execute("INSERT INTO parametres VALUES (?, ?, '', '')", (k, v))
+    cnx.commit()
+    cnx.close()
+
+
+class Reprise(TestCase):
+    def setUp(self):
+        self.dossier_tmp = tempfile.TemporaryDirectory()
+        self.media = tempfile.TemporaryDirectory()
+        self.cle = Fernet.generate_key().decode()
+        self.base = Path(self.dossier_tmp.name) / "ancienne.sqlite"
+        fabriquer_ancienne_base(self.base, self.cle)
+        self.url = f"sqlite:///{self.base}"
+
+    def tearDown(self):
+        self.dossier_tmp.cleanup()
+        self.media.cleanup()
+
+    def test_reprise_complete(self):
+        with override_settings(MEDIA_ROOT=self.media.name):
+            bilan = reprendre(self.url, self.cle)
+        c = Client.objects.get(ancien_id="a1")
+        self.assertEqual((c.forme, c.activite), ("SAS", "Voirie"))
+        self.assertEqual((c.ca_n1, c.ca_n2, c.ca_n3), (Decimal(1200000), Decimal(980000), None))
+        self.assertEqual(c.liste_mots_cles(), ["voirie", "réseaux"])
+        self.assertIn("contact@btp.exemple", c.contact)
+        self.assertIn("Ancienne fiche", c.notes)
+        self.assertEqual(c.fiche()["references"][0]["Acheteur"], "Commune A")
+        self.assertEqual([x["titre"] for x in c.sections_fiche()], ["Identité", "Chiffres clés", "Références"])
+        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        page = self.client.get(c.get_absolute_url())
+        self.assertContains(page, "Commune A")
+        types = set(DocumentCoffre.objects.values_list("type", flat=True))
+        self.assertEqual(types, {"Extrait Kbis", "Certification / qualification"})
+        self.assertTrue(DocumentCoffre.objects.get(type="Extrait Kbis").fichier)
+
+        d = Dossier.objects.get(ancien_id="d1")
+        self.assertEqual((d.client, d.statut, d.acheteur), (c, "Déposé", "Commune B"))
+        self.assertEqual(d.date_limite, date(2026, 11, 15))
+        self.assertEqual(d.date_depot, date(2026, 11, 3))
+        self.assertEqual(d.montant, Decimal(250000))
+        self.assertFalse(d.a_travailler)
+        self.assertTrue(all(p.faite for p in d.pastilles()))
+        self.assertIn("Fiche flash", json.loads(d.archive_analyse)["fiche_flash"])
+        self.assertEqual(set(Piece.objects.values_list("nom", flat=True)), {"accuse.pdf", "ar.pdf"})
+        self.assertEqual(d.journal.get().par_nom, "Fouwad")
+        self.assertTrue(any("perdu.pdf" in a for a in bilan.avertissements))
+
+        avis = {a.source: a for a in Avis.objects.all()}
+        self.assertEqual(avis["BOAMP"].reference, "26-1")
+        self.assertEqual(avis["BOAMP"].statut, "Retenu")
+        self.assertEqual(list(avis["BOAMP"].clients_rapproches.all()), [c])
+        self.assertEqual(avis["FMM"].statut, "Écarté")
+        self.assertTrue(ParametreRepris.objects.filter(cle="infos_devis").exists())
+
+    def test_relancer_ne_cree_pas_de_doublon(self):
+        with override_settings(MEDIA_ROOT=self.media.name):
+            reprendre(self.url, self.cle)
+            bilan = reprendre(self.url, self.cle)
+        self.assertEqual((bilan.clients, bilan.dossiers, bilan.avis), (0, 0, 0))
+        self.assertEqual(Client.objects.count(), 1)
+        self.assertEqual(Dossier.objects.count(), 1)
+
+    def test_mode_essai_n_enregistre_rien(self):
+        with override_settings(MEDIA_ROOT=self.media.name):
+            bilan = reprendre(self.url, self.cle, essai=True)
+        self.assertEqual(bilan.clients, 1)
+        self.assertEqual(Client.objects.count(), 0)
+        self.assertEqual(list(Path(self.media.name).rglob("*.pdf")), [])
+
+    def test_mauvaise_cle(self):
+        with self.assertRaises(RepriseErreur):
+            reprendre(self.url, Fernet.generate_key().decode())

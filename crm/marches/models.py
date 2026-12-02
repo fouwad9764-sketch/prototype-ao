@@ -68,6 +68,9 @@ class Dossier(models.Model):
     prochaine_action = models.CharField("prochaine action", max_length=300, blank=True)
     echeance_action = models.DateField("échéance de l'action", null=True, blank=True)
     notes = TexteChiffre(blank=True)
+    archive_analyse = TexteChiffre(blank=True, editable=False,
+                                   help_text="Analyses de l'ancienne appli (fiche flash, go/no-go, mémoire…), en JSON.")
+    ancien_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
     cree_le = models.DateTimeField(auto_now_add=True)
     maj_le = models.DateTimeField(auto_now=True)
     cree_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
@@ -132,6 +135,7 @@ class Piece(models.Model):
     nom = models.CharField(max_length=255)
     ajoute_le = models.DateTimeField(auto_now_add=True)
     ajoute_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    ancien_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
 
     class Meta:
         ordering = ["categorie", "nom"]
@@ -153,6 +157,7 @@ class Evenement(models.Model):
     type = models.CharField(max_length=40, choices=TYPES)
     texte = TexteChiffre()
     par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    par_nom = models.CharField("saisi par (ancienne appli)", max_length=120, blank=True)
     saisi_le = models.DateTimeField(auto_now_add=True)
 
     class Meta:

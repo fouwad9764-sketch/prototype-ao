@@ -1,6 +1,8 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
+from .chiffrement import TexteChiffre
+
 
 class Pole(models.Model):
     """Un pôle de SOLA CONSEILS (Marchés publics, RH, Juridique, Compta).
@@ -32,3 +34,19 @@ class Utilisateur(AbstractUser):
     @property
     def prenom(self):
         return self.first_name or self.username
+
+
+class ParametreRepris(models.Model):
+    """Réglages de l'ancienne appli (catalogue de prestations, infos du devis…), gardés tels quels (chiffrés)
+    pour être réutilisés au lot 3."""
+
+    cle = models.CharField(max_length=120, unique=True)
+    contenu = TexteChiffre()
+    repris_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "paramètre repris"
+        verbose_name_plural = "paramètres repris"
+
+    def __str__(self):
+        return self.cle

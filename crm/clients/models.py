@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -37,6 +38,9 @@ class Client(models.Model):
     ca_n1 = models.DecimalField("CA N-1 (€)", max_digits=14, decimal_places=0, null=True, blank=True)
     ca_n2 = models.DecimalField("CA N-2 (€)", max_digits=14, decimal_places=0, null=True, blank=True)
     ca_n3 = models.DecimalField("CA N-3 (€)", max_digits=14, decimal_places=0, null=True, blank=True)
+    fiche_detaillee = TexteChiffre(blank=True, editable=False,
+                                   help_text="Identité, références, équipe, qualifications… (JSON, repris de l'ancienne appli).")
+    ancien_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
     cree_le = models.DateTimeField(auto_now_add=True)
     maj_le = models.DateTimeField(auto_now=True)
 
@@ -45,6 +49,33 @@ class Client(models.Model):
 
     def __str__(self):
         return self.nom
+
+    def fiche(self) -> dict:
+        """Fiche détaillée (identité et tableaux). Vide si rien n'a été repris."""
+        try:
+            return json.loads(self.fiche_detaillee) if self.fiche_detaillee else {}
+        except ValueError:
+            return {}
+
+    def sections_fiche(self) -> list[dict]:
+        """La fiche détaillée prête à afficher : des couples « libellé : valeur » ou des tableaux."""
+        titres = {"identite": "Identité", "chiffres": "Chiffres clés", "references": "Références",
+                  "equipe": "Équipe", "qualifications": "Qualifications", "moyens": "Moyens matériels"}
+        sections = []
+        for cle, valeur in self.fiche().items():
+            titre = titres.get(cle, cle.replace("_", " ").capitalize())
+            if isinstance(valeur, dict):
+                couples = [(k, v) for k, v in valeur.items() if str(v).strip()]
+                if couples:
+                    sections.append({"titre": titre, "couples": couples})
+            elif isinstance(valeur, list) and valeur and all(isinstance(l, dict) for l in valeur):
+                colonnes = list(dict.fromkeys(k for l in valeur for k in l))
+                lignes = [[l.get(k, "") for k in colonnes] for l in valeur if any(str(v).strip() for v in l.values())]
+                if lignes:
+                    sections.append({"titre": titre, "colonnes": colonnes, "lignes": lignes})
+            elif isinstance(valeur, str) and valeur.strip() and cle != "notes":
+                sections.append({"titre": titre, "texte": valeur})
+        return sections
 
     def get_absolute_url(self):
         return reverse("clients:fiche", args=[self.pk])
@@ -98,6 +129,7 @@ class DocumentCoffre(models.Model):
     dossier_source = models.ForeignKey("marches.Dossier", on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name="documents_coffre",
                                        help_text="Dossier dont ce document a été tiré, le cas échéant.")
+    ancien_id = models.CharField(max_length=40, blank=True, db_index=True, editable=False)
 
     class Meta:
         ordering = ["type", "-date_fin"]

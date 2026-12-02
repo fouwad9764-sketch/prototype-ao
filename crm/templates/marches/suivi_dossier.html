@@ -17,7 +17,7 @@
         <div><button class="btn principal" type="submit">Ajouter au journal</button></div>
       </form>
       <div class="pile mt">{% for ev in journal %}
-        <div style="border-top:1px solid var(--bord-doux);padding-top:8px"><strong>{{ ev.date|date:"d/m/Y" }} · {{ ev.type }}</strong> <span class="discret">— {{ ev.par|default:"" }}</span><div style="white-space:pre-line">{{ ev.texte }}</div></div>
+        <div style="border-top:1px solid var(--bord-doux);padding-top:8px"><strong>{{ ev.date|date:"d/m/Y" }} · {{ ev.type }}</strong> <span class="discret">— {{ ev.par|default:ev.par_nom }}</span><div style="white-space:pre-line">{{ ev.texte }}</div></div>
       {% empty %}<p class="discret">Rien pour l'instant.</p>{% endfor %}</div>
     </section>
     <section class="carte">
