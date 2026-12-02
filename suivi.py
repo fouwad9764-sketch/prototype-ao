@@ -133,3 +133,16 @@ def nouvelle_piece_dossier(categorie: str, nom_fichier: str, par: str) -> dict:
             "type_coffre": type_coffre(nom_fichier) if categorie == "Pièces déposées" else None,
             "pour_fiche": categorie == "Pièces déposées" and sert_a_la_fiche(nom_fichier),
             "copie_coffre": False, "lue_fiche": False}
+
+
+def texte_rapide(nom_fichier: str, donnees: bytes, pages_max: int = 3) -> str:
+    """Texte des premières pages d'un PDF, sans OCR (rapide et léger, pour proposer des dates)."""
+    if not nom_fichier.lower().endswith(".pdf"):
+        return ""
+    try:
+        import io
+        from pypdf import PdfReader
+        lecteur = PdfReader(io.BytesIO(donnees))
+        return "\n".join((p.extract_text() or "") for p in lecteur.pages[:pages_max])
+    except Exception:
+        return ""

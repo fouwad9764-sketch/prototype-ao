@@ -44,7 +44,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v20 (02/12/2026)"
+VERSION = "v20.1 (02/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -1116,14 +1116,14 @@ if t_suivi is not None:
                                       index=1 if (ligne_d and ligne_d["statut"] in ("Déposé", "Gagné", "Perdu")) else 0)
                 fichiers_pd = q2.file_uploader("Fichiers", accept_multiple_files=True, key=f"pd_up_{dossier_id}_{n_pd}")
                 if st.button("Ranger les fichiers", icon=":material/move_to_inbox:", disabled=not fichiers_pd):
-                    for f in fichiers_pd:
+                    barre_pd = st.progress(0.0, text="Rangement des fichiers…")
+                    for n_f, f in enumerate(fichiers_pd, start=1):
+                        barre_pd.progress(n_f / len(fichiers_pd), text=f"{n_f}/{len(fichiers_pd)} : {f.name}")
                         donnees_pd = f.getvalue()
                         piece_pd = suivi.nouvelle_piece_dossier(cat_pd, f.name, QUI)
                         if piece_pd["type_coffre"]:
-                            try:
-                                texte_pd = "\n".join(x.texte for x in lire_fichier(f.name, donnees_pd))
-                            except Exception:
-                                texte_pd = ""
+                            # lecture rapide sans OCR : un scan lourd ne doit pas bloquer l'appli
+                            texte_pd = suivi.texte_rapide(f.name, donnees_pd)
                             d_doc, d_fin = suivi.proposer_dates(piece_pd["type_coffre"], texte_pd)
                             piece_pd.update(date_doc=d_doc.isoformat() if d_doc else "", fin=d_fin.isoformat() if d_fin else "")
                         BASE.ecrire_parametre(f"pdos_{piece_pd['id']}",
