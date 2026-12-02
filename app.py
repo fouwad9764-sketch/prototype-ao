@@ -44,7 +44,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v19.1 (02/12/2026)"
+VERSION = "v19.2 (02/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -1081,6 +1081,136 @@ if t_suivi is not None:
                         ligne_d = dict(ligne_d, statut=statut_d, date_limite=limite_d)
 
             with st.container(border=True):
+                st.markdown("**:material/folder_zip: Pièces du dossier**")
+                st.caption("Range ici tout le dossier, même déposé hors de l'appli : DCE, pièces déposées, preuves de dépôt, "
+                           "courriers. Les pièces administratives peuvent ensuite aller dans le coffre du client, et "
+                           "DC1 / DC2 / note de capacités compléter sa fiche.")
+                n_pd = st.session_state.get("pd_n", 0)
+                q1, q2 = st.columns([1, 2])
+                cat_pd = q1.selectbox("Catégorie", suivi.CATEGORIES, key=f"pd_cat_{dossier_id}",
+                                      index=1 if (ligne_d and ligne_d["statut"] in ("Déposé", "Gagné", "Perdu")) else 0)
+                fichiers_pd = q2.file_uploader("Fichiers", accept_multiple_files=True, key=f"pd_up_{dossier_id}_{n_pd}")
+                if st.button("Ranger les fichiers", icon=":material/move_to_inbox:", disabled=not fichiers_pd):
+                    for f in fichiers_pd:
+                        donnees_pd = f.getvalue()
+                        piece_pd = suivi.nouvelle_piece_dossier(cat_pd, f.name, QUI)
+                        if piece_pd["type_coffre"]:
+                            try:
+                                texte_pd = "\n".join(x.texte for x in lire_fichier(f.name, donnees_pd))
+                            except Exception:
+                                texte_pd = ""
+                            d_doc, d_fin = suivi.proposer_dates(piece_pd["type_coffre"], texte_pd)
+                            piece_pd.update(date_doc=d_doc.isoformat() if d_doc else "", fin=d_fin.isoformat() if d_fin else "")
+                        BASE.ecrire_parametre(f"pdos_{piece_pd['id']}",
+                                              {"nom": f.name, "b64": base64.b64encode(donnees_pd).decode()}, QUI)
+                        s_d.setdefault("pieces", []).append(piece_pd)
+                    s_d["journal"].append(suivi.evenement("Note interne", f"{len(fichiers_pd)} pièce(s) rangée(s) : {cat_pd}",
+                                                          date.today(), QUI))
+                    st.session_state.pd_n = n_pd + 1
+
+                pieces_pd = s_d.get("pieces") or []
+                for cat in suivi.CATEGORIES:
+                    de_cat = [p for p in pieces_pd if p["categorie"] == cat]
+                    if not de_cat:
+                        continue
+                    with st.expander(f"{cat} ({len(de_cat)})", icon=":material/folder:"):
+                        for p in de_cat:
+                            a, b, c = st.columns([5, 2, 1])
+                            a.markdown(f"{p['fichier']}  \n:gray[{p['ajoute_le']} · {p['par']}]"
+                                       + ("  \n:green[✓ dans le coffre]" if p.get("copie_coffre") else "")
+                                       + ("  \n:green[✓ lue pour la fiche]" if p.get("lue_fiche") else ""))
+                            if b.button("Télécharger", key=f"pd_dl_{p['id']}", icon=":material/download:"):
+                                st.session_state[f"pd_ouvert_{p['id']}"] = True
+                            if st.session_state.get(f"pd_ouvert_{p['id']}"):
+                                stocke = BASE.lire_parametre(f"pdos_{p['id']}") or {}
+                                if stocke.get("b64"):
+                                    b.download_button("Enregistrer", data=base64.b64decode(stocke["b64"]),
+                                                      file_name=stocke.get("nom", p["fichier"]), key=f"pd_dl2_{p['id']}")
+                            if c.button("", key=f"pd_del_{p['id']}", icon=":material/delete:", help="Retirer du dossier"):
+                                BASE.supprimer_parametre(f"pdos_{p['id']}", QUI)
+                                s_d["pieces"] = [x for x in pieces_pd if x["id"] != p["id"]]
+                                pieces_pd = s_d["pieces"]
+
+                # 1) Pièces administratives -> coffre du client
+                a_copier = [p for p in pieces_pd if p.get("type_coffre") and not p.get("copie_coffre")]
+                if a_copier:
+                    st.markdown(f"**:material/lock: Mettre à jour le coffre de {noms_clients.get(client_id, '')}** "
+                                f"({len(a_copier)} pièce(s) administrative(s))")
+                    st.caption("Type et dates proposés d'après le fichier : vérifie-les avant de copier.")
+                    for p in a_copier:
+                        k1, k2, k3, k4 = st.columns([3, 2, 2, 1])
+                        p["type_coffre"] = k1.selectbox(p["fichier"], list(coffre.TYPES), key=f"pc_t_{p['id']}",
+                                                        index=list(coffre.TYPES).index(p["type_coffre"]))
+                        dd = k2.date_input("Date", value=date.fromisoformat(p["date_doc"]) if p.get("date_doc") else None,
+                                           format="DD/MM/YYYY", key=f"pc_d_{p['id']}")
+                        df_ = k3.date_input("Valable jusqu'au", value=date.fromisoformat(p["fin"]) if p.get("fin") else None,
+                                            format="DD/MM/YYYY", key=f"pc_f_{p['id']}")
+                        p["date_doc"], p["fin"] = (dd.isoformat() if dd else ""), (df_.isoformat() if df_ else "")
+                        p["a_copier"] = k4.checkbox("Copier", value=True, key=f"pc_c_{p['id']}")
+                    if st.button("Copier dans le coffre du client", icon=":material/lock:", type="primary"):
+                        contenu_cc = BASE.lire_client(client_id)
+                        for p in a_copier:
+                            if not p.get("a_copier"):
+                                continue
+                            stocke = BASE.lire_parametre(f"pdos_{p['id']}") or {}
+                            piece_c = coffre.nouvelle_piece(p["type_coffre"], p["fichier"],
+                                                            date.fromisoformat(p["date_doc"]) if p["date_doc"] else None,
+                                                            date.fromisoformat(p["fin"]) if p["fin"] else None, QUI)
+                            BASE.ecrire_parametre(f"coffre_{piece_c['id']}", stocke, QUI)
+                            contenu_cc.setdefault("coffre", []).append(piece_c)
+                            p["copie_coffre"] = True
+                        contenu_cc.setdefault("veille", {})["statut"] = coffre.statut_client(contenu_cc["coffre"])
+                        BASE.enregistrer_client(client_id, contenu_cc, QUI)
+                        s_d["journal"].append(suivi.evenement("Note interne", "Pièces administratives copiées dans le "
+                                                              "coffre du client", date.today(), QUI))
+
+                # 2) DC1, DC2, note de capacités… -> fiche client
+                a_lire = [p for p in pieces_pd if p.get("pour_fiche") and not p.get("lue_fiche")]
+                if a_lire:
+                    if st.button(f"Compléter la fiche client avec {len(a_lire)} pièce(s) (DC1, DC2, note…)",
+                                 icon=":material/auto_awesome:", disabled=not cle):
+                        textes_f = []
+                        for p in a_lire:
+                            stocke = BASE.lire_parametre(f"pdos_{p['id']}") or {}
+                            try:
+                                textes_f += [f"===== {x.nom} =====\n{x.texte}" for x in
+                                             lire_fichier(stocke.get("nom", p["fichier"]), base64.b64decode(stocke.get("b64", "")))]
+                            except Exception:
+                                pass
+                        with st.spinner("Mistral complète la fiche client…"):
+                            reponse_f = lancer(fiche_client.P10_EXTRACTION_CLIENT.format(
+                                identite=fiche_client.format_identite_json(), documents="\n\n".join(textes_f)[:150_000]),
+                                "Fiche client depuis le dossier")
+                        if reponse_f:
+                            try:
+                                struct_f = st.session_state.get("fiche_structure") or fiche_client.structure_vide()
+                                struct_f, ajouts_f = fiche_client.fusionner(struct_f, fiche_client.depuis_json(reponse_f))
+                                st.session_state.fiche_structure = struct_f
+                                st.session_state.fiche_version = st.session_state.get("fiche_version", 0) + 1
+                                for p in a_lire:
+                                    p["lue_fiche"] = True
+                                st.success(f"{ajouts_f} information(s) ajoutée(s) à la fiche client (cases vides seulement). "
+                                           "Vérifie-les dans Clients → Fiche client.", icon=":material/check_circle:")
+                            except ValueError as exc:
+                                st.error(str(exc))
+
+                # 3) Réanalyser le DCE rangé
+                dce_pd = [p for p in pieces_pd if p["categorie"] == "DCE reçu"]
+                if dce_pd and st.button("Analyser ce DCE (l'envoyer dans 1. Analyser)", icon=":material/search:"):
+                    lus_dce = []
+                    for p in dce_pd:
+                        stocke = BASE.lire_parametre(f"pdos_{p['id']}") or {}
+                        try:
+                            lus_dce.extend(lire_fichier(stocke.get("nom", p["fichier"]), base64.b64decode(stocke.get("b64", ""))))
+                        except Exception:
+                            pass
+                    for x in lus_dce:
+                        x.type = "Plan" if getattr(x, "est_plan", False) else deviner_type(x.nom)
+                    lus_dce.sort(key=lambda x: ORDRE_PIECES.index(x.type))
+                    st.session_state.pieces = lus_dce
+                    st.success(f"{len(lus_dce)} pièce(s) envoyée(s) dans 1. Analyser → Import du DCE.", icon=":material/check:")
+
+            with st.container(border=True):
                 st.markdown("**:material/flag: Prochaine action**")
                 p1, p2 = st.columns([2, 1])
                 s_d["prochaine_action"] = p1.text_input("Quoi", value=s_d["prochaine_action"], key=f"sv_act_{dossier_id}")
@@ -1518,6 +1648,39 @@ if t_fiche is not None:
                     del st.session_state[k]
                 st.session_state.fiche_marqueur = marqueur_f
             base_f = st.session_state.fiche_base
+
+            # ---------- Où en est ce client ----------
+            with st.container(border=True):
+                st.markdown(f"**:material/person_search: Où en est {nom_c}**")
+                pieces_oc = (BASE.lire_client(client_id) or {}).get("coffre") or []
+                statut_oc = coffre.statut_client(pieces_oc)
+                manque_oc = coffre.manquants(pieces_oc)
+                bientot_oc = [p for p in pieces_oc if coffre.etat(p) == "Expire bientôt"]
+                couleur_oc = {"Complet": "green", "Partiel": "orange"}.get(statut_oc, "red")
+                st.markdown(f":material/lock: Documents : :{couleur_oc}[**{statut_oc}**]"
+                            + (f" · manquent : {', '.join(manque_oc)}" if manque_oc else "")
+                            + (f" · expirent bientôt : {', '.join(p['type'] for p in bientot_oc)}" if bientot_oc else ""))
+                dossiers_oc = BASE.dossiers(client_id)
+                if not dossiers_oc:
+                    st.markdown(":material/folder_off: Aucun dossier pour l'instant.")
+                for d in dossiers_oc:
+                    try:
+                        s_oc = suivi.completer((BASE.lire_dossier(client_id, d["id"]) or {}).get("suivi"))
+                    except Exception:
+                        s_oc = suivi.vide()
+                    fait_oc, total_oc, der_oc = suivi.avancement(s_oc)
+                    dernier_ev = max(s_oc["journal"], key=lambda e: (e["date"], e["saisi_le"]), default=None)
+                    st.markdown(f":material/folder: **{d['nom']}** · {d['statut']}"
+                                + (f" · limite {d['date_limite']}" if d["date_limite"] else "")
+                                + (f" · étape : {der_oc} ({fait_oc}/{total_oc})" if der_oc else "")
+                                + (f"  \n  ↳ dernier échange {suivi.date_fr(dernier_ev['date'])} : {dernier_ev['texte'][:90]}"
+                                   if dernier_ev else "")
+                                + (f"  \n  ↳ prochaine action : {s_oc['prochaine_action']}"
+                                   + (f" ({suivi.date_fr(s_oc['echeance'])})" if s_oc["echeance"] else "")
+                                   if s_oc["prochaine_action"] else ""))
+                    st.button("Ouvrir ce dossier", key=f"oc_o_{d['id']}", icon=":material/open_in_new:",
+                              on_click=ouvrir_dossier_cb, args=(client_id, d["id"], True))
+
 
             scores = fiche_client.completude(struct)
             nature_f = (st.session_state.type_marche or {}).get("nature")
@@ -2604,7 +2767,10 @@ if client_id:
     if st.session_state.get("empreinte_client") is None:
         st.session_state.empreinte_client = empreinte
     elif empreinte != st.session_state.empreinte_client:
-        BASE.enregistrer_client(client_id, contenu_client, QUI)
+        # on garde ce qui est rangé ailleurs dans le client (coffre, veille, statut…)
+        existant_c = BASE.lire_client(client_id) or {}
+        existant_c.update(contenu_client)
+        BASE.enregistrer_client(client_id, existant_c, QUI)
         st.session_state.empreinte_client = empreinte
 
 if client_id and dossier_id:

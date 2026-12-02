@@ -59,3 +59,77 @@ def date_fr(iso: str) -> str:
         return date.fromisoformat(iso).strftime("%d/%m/%Y")
     except (TypeError, ValueError):
         return ""
+
+
+# ---------- Pièces d'un dossier (déjà déposé ou en cours) ----------
+CATEGORIES = ["DCE reçu", "Pièces déposées", "Preuves de dépôt", "Courriers et échanges"]
+# mots du nom de fichier -> type du coffre du client (pièces administratives)
+VERS_COFFRE = [
+    (("kbis", "k-bis", "extrait"), "Extrait Kbis"),
+    (("urssaf", "vigilance"), "Attestation de vigilance URSSAF"),
+    (("fiscal", "impot", "dgfip", "regularite"), "Attestation de régularité fiscale"),
+    (("decennale",), "Attestation d'assurance décennale"),
+    (("rc pro", "rcpro", "responsabilite civile", "assurance", "attestation d'assurance"),
+     "Attestation d'assurance RC professionnelle"),
+    (("qualibat", "qualifelec", "qualiopi", "certificat", "certification", "iso"),
+     "Certification / qualification (Qualibat, Qualifelec, Qualiopi…)"),
+    (("habilitation", "caces", "aipr", "titre"), "Habilitations / titres du personnel"),
+    (("bilan", "compte de resultat", "liasse"), "Bilan et compte de résultat"),
+    (("rib",), "RIB"),
+]
+# pièces qui décrivent l'entreprise : servent à compléter la fiche client
+POUR_FICHE = ("dc1", "dc2", "dume", "note", "capacite", "memoire", "presentation", "plaquette", "reference")
+
+
+def _bas(texte: str) -> str:
+    import unicodedata
+    t = unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode().lower()
+    return t.replace("_", " ").replace("-", " ")
+
+
+def type_coffre(nom_fichier: str) -> str | None:
+    bas = _bas(nom_fichier)
+    for mots, type_doc in VERS_COFFRE:
+        if any(m.replace("-", " ") in bas for m in mots):
+            return type_doc
+    return None
+
+
+def sert_a_la_fiche(nom_fichier: str) -> bool:
+    bas = _bas(nom_fichier)
+    return any(m in bas for m in POUR_FICHE)
+
+
+def dates_du_texte(texte: str) -> list:
+    """Toutes les dates JJ/MM/AAAA du texte, dans l'ordre chronologique."""
+    import re
+    trouvees = set()
+    for j, m, a in re.findall(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2})\b", texte or ""):
+        try:
+            trouvees.add(date(int(a), int(m), int(j)))
+        except ValueError:
+            continue
+    return sorted(trouvees)
+
+
+def proposer_dates(type_doc: str, texte: str, aujourd_hui: date | None = None) -> tuple:
+    """(date du document, fin de validité) proposées à partir du texte ; à valider par l'utilisateur."""
+    from coffre import fin_proposee
+    dates = dates_du_texte(texte)
+    if not dates:
+        return None, None
+    j = aujourd_hui or date.today()
+    passees = [d for d in dates if d <= j]
+    date_doc = passees[-1] if passees else dates[0]
+    fin = fin_proposee(type_doc, date_doc)
+    if fin is None and dates[-1] > date_doc:
+        fin = dates[-1]  # ex. « période du 01/01/2026 au 31/12/2026 » sur une attestation d'assurance
+    return date_doc, fin
+
+
+def nouvelle_piece_dossier(categorie: str, nom_fichier: str, par: str) -> dict:
+    return {"id": uuid.uuid4().hex, "categorie": categorie, "fichier": nom_fichier,
+            "ajoute_le": datetime.now().strftime("%d/%m/%Y"), "par": par,
+            "type_coffre": type_coffre(nom_fichier) if categorie == "Pièces déposées" else None,
+            "pour_fiche": categorie == "Pièces déposées" and sert_a_la_fiche(nom_fichier),
+            "copie_coffre": False, "lue_fiche": False}
