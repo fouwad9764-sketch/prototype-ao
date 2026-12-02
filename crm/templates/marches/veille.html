@@ -4,21 +4,30 @@
 {% block contenu %}
 <div class="barre">
   {% include "marches/_onglets.html" %}
-  <a class="btn principal pousse" href="{% url 'marches:avis_nouveau' %}">+ Ajouter un avis</a>
+  <form method="post" action="{% url 'marches:veille_actualiser' %}" class="pousse" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Consultation en cours…'">{% csrf_token %}
+    <button class="btn principal" type="submit">Actualiser BOAMP + TED</button></form>
+  <details><summary class="btn">Ajouter le journal FMM (PDF)</summary>
+    <form method="post" enctype="multipart/form-data" action="{% url 'marches:journal_envoyer' %}" class="carte pile mt" style="position:absolute;right:28px;z-index:5;max-width:420px">{% csrf_token %}
+      {{ journal_form.fichier }}
+      <p class="discret">L'IA lit les pages d'annonces en arrière-plan (1 à 3 minutes). Tu peux continuer à travailler.</p>
+      <button class="btn principal" type="submit">Envoyer le journal</button>
+    </form></details>
+  <a class="btn" href="{% url 'marches:avis_nouveau' %}">+ Avis à la main</a>
 </div>
+{% for l in lectures %}{% include "marches/_lecture.html" %}{% endfor %}
 <div class="barre">
   <a class="puce-filtre {% if filtre == 'a_traiter' %}actif{% endif %}" href="?filtre=a_traiter">À traiter · {{ compteurs.a_traiter }}</a>
   <a class="puce-filtre {% if filtre == 'jour' %}actif{% endif %}" href="?filtre=jour">Du jour · {{ compteurs.jour }}</a>
   <a class="puce-filtre {% if filtre == 'retenus' %}actif{% endif %}" href="?filtre=retenus">Retenus · {{ compteurs.retenus }}</a>
   <a class="puce-filtre {% if filtre == 'ecartes' %}actif{% endif %}" href="?filtre=ecartes">Écartés · {{ compteurs.ecartes }}</a>
   <a class="puce-filtre {% if prioritaires %}actif{% endif %}" href="?filtre={{ filtre }}{% if not prioritaires %}&prioritaires=1{% endif %}">Prioritaires seulement</a>
-  <span class="pousse discret">Sources : BOAMP · TED · FMM (branchement au lot 2)</span>
+  <span class="pousse discret">BOAMP et TED sont aussi consultés chaque matin automatiquement.</span>
 </div>
 <div class="pile">
 {% for a in annotes %}
   {% include "marches/_avis.html" %}
 {% empty %}
-  <div class="carte vide">Aucun avis ici. Ajoute un avis à la main en attendant le branchement des sources.</div>
+  <div class="carte vide">Aucun avis ici.</div>
 {% endfor %}
 </div>
 {% endblock %}

@@ -15,7 +15,7 @@ class Avis(models.Model):
     STATUTS = [(s, s) for s in (NOUVEAU, RETENU, ECARTE, DOSSIER_CREE)]
 
     source = models.CharField(max_length=10, choices=SOURCES, default="AUTRE")
-    reference = models.CharField("référence", max_length=120, blank=True)
+    reference = models.CharField("référence", max_length=200, blank=True)
     titre = models.CharField(max_length=500)
     acheteur = models.CharField(max_length=300, blank=True)
     date_limite = models.DateField("date limite", null=True, blank=True)
@@ -26,6 +26,7 @@ class Avis(models.Model):
     repere_le = models.DateTimeField(auto_now_add=True)
     statut = models.CharField(max_length=20, choices=STATUTS, default=NOUVEAU)
     clients_rapproches = models.ManyToManyField("clients.Client", blank=True, related_name="avis_rapproches")
+    cle_doublon = models.CharField(max_length=80, blank=True, db_index=True, editable=False)
 
     class Meta:
         ordering = ["date_limite", "-repere_le"]
@@ -35,6 +36,10 @@ class Avis(models.Model):
 
     def __str__(self):
         return self.titre
+
+    def save(self, *args, **kwargs):
+        self.cle_doublon = regles.cle_doublon(self.titre, self.date_limite)[:80]
+        super().save(*args, **kwargs)
 
     def rapprocher(self):
         """Rattache l'avis aux clients dont un mot-clé apparaît dans le titre ou le texte."""
@@ -166,3 +171,30 @@ class Exigence(models.Model):
 
     class Meta:
         ordering = ["ordre", "pk"]
+
+
+def chemin_journal(instance, nom):
+    return f"veille/journaux/{nom}"
+
+
+class LectureJournal(models.Model):
+    """Lecture d'un journal FMM (PDF) par l'IA, faite en arrière-plan : on suit son avancement."""
+
+    EN_ATTENTE, EN_COURS, TERMINEE, ERREUR = "En attente", "En cours", "Terminée", "Erreur"
+
+    fichier = models.FileField(upload_to=chemin_journal)
+    nom = models.CharField(max_length=255)
+    statut = models.CharField(max_length=20, default=EN_ATTENTE)
+    avancement = models.CharField(max_length=100, blank=True)
+    message = models.TextField(blank=True)
+    nb_nouveaux = models.PositiveIntegerField(default=0)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "lecture de journal"
+
+    @property
+    def finie(self) -> bool:
+        return self.statut in (self.TERMINEE, self.ERREUR)

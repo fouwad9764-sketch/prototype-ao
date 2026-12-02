@@ -70,3 +70,13 @@ class ImportForm(forms.Form):
         if f and not f.name.lower().endswith(".zip"):
             raise forms.ValidationError("Choisis un fichier .zip.")
         return f
+
+
+class JournalForm(forms.Form):
+    fichier = forms.FileField(label="Journal FMM (PDF)", widget=forms.ClearableFileInput(attrs={"accept": ".pdf,application/pdf"}))
+
+    def clean_fichier(self):
+        f = _taille(self.cleaned_data.get("fichier"))
+        if f and not f.name.lower().endswith(".pdf"):
+            raise forms.ValidationError("Choisis un fichier PDF.")
+        return f

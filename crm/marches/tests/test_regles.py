@@ -81,3 +81,10 @@ class MotsCles(SimpleTestCase):
         self.assertFalse(regles.mot_cle_present("bati", t))
         self.assertTrue(regles.mot_cle_present("batiment scolaire", t))
         self.assertFalse(regles.mot_cle_present("", t))
+
+    def test_singulier_et_pluriel(self):
+        t = regles.normaliser("Acquisition de véhicules utilitaires et d'un réseau")
+        self.assertTrue(regles.mot_cle_present("véhicule", t))
+        self.assertTrue(regles.mot_cle_present("vehicules", t))
+        self.assertTrue(regles.mot_cle_present("réseaux", t))
+        self.assertFalse(regles.mot_cle_present("vehiculier", t))

@@ -5,6 +5,7 @@ des étapes cochées et des pièces rangées, enregistrés en base. Rien ne dép
 ouvert à l'écran : un dossier importé comme « Déposé » est donc complet partout, tout de suite.
 """
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import date
@@ -146,9 +147,18 @@ def normaliser(texte: str) -> str:
 
 
 def mot_cle_present(mot_cle: str, texte_normalise: str) -> bool:
-    """Le mot-clé doit apparaître comme mot entier (« bati » ne trouve pas « batiment »)."""
+    """Le mot-clé doit apparaître comme mot entier (« bati » ne trouve pas « batiment »),
+    au singulier ou au pluriel (« véhicules » trouve « véhicule » et inversement)."""
     cle = normaliser(mot_cle).strip()
-    return bool(cle) and f" {cle} " in texte_normalise
+    if not cle:
+        return False
+    racine = cle[:-1] if len(cle) > 4 and cle.endswith(("s", "x")) else cle
+    return re.search(rf" {re.escape(racine)}[sx]? ", texte_normalise) is not None
+
+
+def cle_doublon(titre: str, date_limite: date | None) -> str:
+    """Repère un même avis publié dans deux sources (BOAMP et TED) : début du titre + date limite."""
+    return f"{normaliser(titre).strip()[:50]}|{date_limite or ''}"
 
 
 def clients_correspondants(texte: str, clients) -> list:

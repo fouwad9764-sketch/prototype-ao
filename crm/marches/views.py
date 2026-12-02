@@ -10,9 +10,13 @@ from django.views.decorators.http import require_POST
 
 from clients.models import Client
 
-from . import regles, services
-from .forms import AvisForm, DossierForm, EvenementForm, ImportForm, PieceForm, StatutForm
-from .models import Avis, Dossier, Exigence, Piece
+from datetime import timedelta
+
+from django.utils import timezone
+
+from . import regles, services, veille_import
+from .forms import AvisForm, DossierForm, EvenementForm, ImportForm, JournalForm, PieceForm, StatutForm
+from .models import Avis, Dossier, Exigence, LectureJournal, Piece
 from .veille import annoter
 
 
@@ -38,8 +42,47 @@ def veille(request):
         "ecartes": Avis.objects.filter(statut=Avis.ECARTE).count(),
     }
     return render(request, "marches/veille.html", {
-        "annotes": annotes, "filtre": filtre, "compteurs": compteurs,
+        "annotes": annotes, "filtre": filtre, "compteurs": compteurs, "journal_form": JournalForm(),
+        "lectures": LectureJournal.objects.filter(cree_le__gte=timezone.now() - timedelta(days=3))[:5],
         "prioritaires": bool(request.GET.get("prioritaires")), "clients": Client.objects.all(), "vue": "veille"})
+
+
+@require_POST
+def veille_actualiser(request):
+    bilan, erreurs = veille_import.actualiser_en_ligne()
+    messages.success(request, f"BOAMP et TED consultés : {bilan}.")
+    for e in erreurs:
+        messages.error(request, e)
+    return redirect("marches:veille")
+
+
+@require_POST
+def journal_envoyer(request):
+    form = JournalForm(request.POST, request.FILES)
+    if not form.is_valid():
+        messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
+        return redirect("marches:veille")
+    f = form.cleaned_data["fichier"]
+    lecture = LectureJournal(nom=f.name, par=request.user)
+    lecture.fichier.save(f.name, f, save=False)
+    lecture.save()
+    veille_import.lancer_lecture(lecture)
+    messages.success(request, "Journal reçu. La lecture se fait en arrière-plan : tu peux continuer à travailler.")
+    return redirect("marches:veille")
+
+
+def journal_etat(request, pk):
+    lecture = get_object_or_404(LectureJournal, pk=pk)
+    return render(request, "marches/_lecture.html", {"l": lecture})
+
+
+@require_POST
+def journal_relancer(request, pk):
+    lecture = get_object_or_404(LectureJournal, pk=pk)
+    lecture.statut, lecture.message, lecture.avancement = LectureJournal.EN_ATTENTE, "", ""
+    lecture.save()
+    veille_import.lancer_lecture(lecture)
+    return redirect("marches:veille")
 
 
 def avis_nouveau(request):

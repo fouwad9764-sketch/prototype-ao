@@ -1,0 +1,7 @@
+<div class="encadre" id="lecture-{{ l.pk }}" {% if not l.finie %}hx-get="{% url 'marches:journal_etat' l.pk %}" hx-trigger="every 4s" hx-swap="outerHTML"{% endif %}
+     style="{% if l.statut == 'Erreur' %}background:var(--danger-doux);color:var(--danger){% elif l.statut == 'Terminée' %}background:var(--ok-doux);color:var(--ok){% endif %}">
+  <strong>Journal « {{ l.nom }} »</strong> — {{ l.statut }}{% if l.avancement %} · {{ l.avancement }}{% endif %}
+  {% if l.message %}<br>{{ l.message }}{% endif %}
+  {% if l.statut == 'Terminée' and l.nb_nouveaux %} <a href="?filtre=jour">Voir les avis du jour</a>{% endif %}
+  {% if l.statut == 'Erreur' %}<form method="post" action="{% url 'marches:journal_relancer' l.pk %}" style="display:inline">{% csrf_token %}<button class="btn petit" type="submit">Relancer</button></form>{% endif %}
+</div>

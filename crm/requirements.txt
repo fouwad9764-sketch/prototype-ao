@@ -7,3 +7,5 @@ gunicorn==23.0.0
 django-storages[s3]==1.14.4
 boto3==1.44.18
 psycopg[binary]==3.3.9
+requests==2.32.3
+pypdf==5.1.0

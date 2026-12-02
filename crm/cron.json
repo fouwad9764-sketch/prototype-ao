@@ -1,0 +1,5 @@
+{
+  "jobs": [
+    { "command": "0 3 * * * python manage.py veille_en_ligne", "size": "S" }
+  ]
+}
