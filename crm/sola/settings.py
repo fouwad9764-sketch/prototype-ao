@@ -153,8 +153,5 @@ if not DEBUG:
 
 SESSION_COOKIE_AGE = 60 * 60 * 12  # 12 h : on reste connecté la journée.
 
-# Règle « montant absorbable » de la veille : montant de l'avis ≤ RATIO × CA de référence du client.
-# [À VALIDER] avec Fouwad : 0,5 = un marché ne doit pas dépasser la moitié du CA annuel.
-RATIO_MONTANT_ABSORBABLE = float(os.getenv("RATIO_MONTANT_ABSORBABLE", "0.5"))
 DELAI_MIN_JOURS = 10
 OBJECTIF_DOSSIERS_MOIS = 4

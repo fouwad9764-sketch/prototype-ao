@@ -27,9 +27,8 @@ def annoter(avis_qs, aujourd_hui: date | None = None) -> list[AvisAnnote]:
     for avis in avis_qs.prefetch_related("clients_rapproches__documents"):
         lignes = []
         for client in avis.clients_rapproches.all():
-            p = regles.priorite(avis.date_limite, avis.montant, client.statut_coffre(aujourd_hui),
-                                client.ca_reference(), delai_min=settings.DELAI_MIN_JOURS,
-                                ratio=settings.RATIO_MONTANT_ABSORBABLE, aujourd_hui=aujourd_hui)
+            p = regles.priorite(avis.date_limite, client.statut_coffre(aujourd_hui),
+                                delai_min=settings.DELAI_MIN_JOURS, aujourd_hui=aujourd_hui)
             lignes.append((client, p))
         lignes.sort(key=lambda l: not l[1].prioritaire)
         sortie.append(AvisAnnote(avis, lignes))

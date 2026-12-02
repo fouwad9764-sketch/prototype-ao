@@ -1,7 +1,6 @@
 """Tests des règles métier (sans base de données : rapides)."""
 
 from datetime import date
-from decimal import Decimal
 
 from django.test import SimpleTestCase
 
@@ -55,25 +54,21 @@ class Phases(SimpleTestCase):
 
 class Priorite(SimpleTestCase):
     def p(self, **kw):
-        base = dict(date_limite=date(2026, 12, 21), montant=Decimal(180000), statut_coffre="Complet",
-                    ca_reference=Decimal(1200000), aujourd_hui=AUJ)
+        base = dict(date_limite=date(2026, 12, 21), statut_coffre="Complet", aujourd_hui=AUJ)
         base.update(kw)
         return regles.priorite(**base)
 
     def test_prioritaire_quand_tout_est_bon(self):
         r = self.p()
         self.assertTrue(r.prioritaire)
-        self.assertIn("J-19", r.raisons_ok)
+        self.assertEqual(r.raisons_ok, ["coffre complet", "J-19"])
 
     def test_chaque_condition_compte(self):
         self.assertFalse(self.p(statut_coffre="Partiel").prioritaire)
         self.assertFalse(self.p(date_limite=date(2026, 12, 10)).prioritaire)  # J-8
         self.assertTrue(self.p(date_limite=date(2026, 12, 12)).prioritaire)   # J-10 : limite incluse
-        self.assertFalse(self.p(montant=Decimal(2400000)).prioritaire)
 
-    def test_information_manquante_jamais_prioritaire(self):
-        self.assertIn("montant non indiqué", self.p(montant=None).raisons_ko)
-        self.assertIn("CA du client non renseigné", self.p(ca_reference=None).raisons_ko)
+    def test_date_inconnue_jamais_prioritaire(self):
         self.assertIn("date limite inconnue", self.p(date_limite=None).raisons_ko)
 
 

@@ -8,7 +8,6 @@ ouvert à l'écran : un dossier importé comme « Déposé » est donc complet p
 import unicodedata
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
 
 # ---------- Statuts ----------
 A_TRAVAILLER = ("En analyse", "Go", "En préparation")
@@ -164,12 +163,11 @@ class Priorite:
     raisons_ko: list[str]
 
 
-def priorite(date_limite: date | None, montant: Decimal | None, statut_coffre: str,
-             ca_reference: Decimal | None, *, delai_min: int = 10, ratio: float = 0.5,
+def priorite(date_limite: date | None, statut_coffre: str, *, delai_min: int = 10,
              aujourd_hui: date | None = None) -> Priorite:
-    """Règle 🎯 : client prêt (coffre complet) + au moins `delai_min` jours + montant absorbable.
+    """Règle 🎯 : client prêt (coffre complet) + au moins `delai_min` jours avant la date limite.
 
-    Montant absorbable : montant ≤ ratio × CA de référence (moyenne des CA N-1, N-2, N-3 connus).
+    Pas de limite de montant (décision du 2/12/2026) : les entreprises recrutent selon les marchés obtenus.
     Si une information manque, l'avis n'est pas prioritaire et la raison le dit.
     """
     ok, ko = [], []
@@ -185,15 +183,6 @@ def priorite(date_limite: date | None, montant: Decimal | None, statut_coffre: s
         ok.append(f"J-{j}")
     else:
         ko.append(f"moins de {delai_min} jours (J-{j})")
-
-    if montant is None:
-        ko.append("montant non indiqué")
-    elif not ca_reference:
-        ko.append("CA du client non renseigné")
-    elif montant <= Decimal(str(ratio)) * ca_reference:
-        ok.append("montant absorbable")
-    else:
-        ko.append("montant trop élevé par rapport au CA")
 
     return Priorite(not ko, ok, ko)
 
