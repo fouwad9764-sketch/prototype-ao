@@ -12,6 +12,7 @@ urlpatterns = [
     path("connexion/", auth_views.LoginView.as_view(template_name="noyau/connexion.html",
                                                    redirect_authenticated_user=True), name="connexion"),
     path("deconnexion/", auth_views.LogoutView.as_view(), name="deconnexion"),
+    path("fichiers/<path:nom>", noyau.fichier, name="fichier"),
     path("reprise/", noyau.reprise, name="reprise"),
     path("reprise/lancer/", noyau.reprise_lancer, name="reprise_lancer"),
     path("clients/", include("clients.urls")),

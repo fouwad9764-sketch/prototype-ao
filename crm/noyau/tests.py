@@ -14,7 +14,7 @@ from django.test import TestCase, override_settings
 
 from clients.models import Client, DocumentCoffre
 from marches.models import Avis, Dossier, Piece
-from noyau.models import ParametreRepris
+from noyau.models import FichierStocke, ParametreRepris
 import os
 from unittest import mock
 
@@ -145,6 +145,7 @@ class Reprise(AvecAncienneBase):
         self.assertEqual(bilan.clients, 1)
         self.assertEqual(Client.objects.count(), 0)
         self.assertEqual(list(Path(self.media.name).rglob("*.pdf")), [])
+        self.assertEqual(FichierStocke.objects.count(), 0)
 
     def test_mauvaise_cle(self):
         with self.assertRaises(RepriseErreur):
@@ -179,3 +180,25 @@ class EcranReprise(AvecAncienneBase):
         with mock.patch.dict(os.environ, env):
             self.client.post("/reprise/lancer/", {"mode": "essai"})
         self.assertContains(self.client.get("/reprise/"), "Erreur")
+
+
+class StockageEnBase(TestCase):
+    def test_fichier_chiffre_relu_et_servi(self):
+        from django.core.files.base import ContentFile
+        from django.core.files.storage import default_storage
+        nom = default_storage.save("clients/1/coffre/kbis.pdf", ContentFile(b"%PDF secret du client"))
+        ligne = FichierStocke.objects.get(nom=nom)
+        self.assertNotIn(b"secret du client", bytes(ligne.contenu))  # chiffré dans la base
+        self.assertEqual(default_storage.size(nom), 21)
+        self.assertEqual(default_storage.open(nom).read(), b"%PDF secret du client")
+        # même nom : le second fichier ne remplace pas le premier
+        autre = default_storage.save("clients/1/coffre/kbis.pdf", ContentFile(b"autre"))
+        self.assertNotEqual(autre, nom)
+        self.assertEqual(default_storage.listdir("clients/1/coffre")[1], ["kbis.pdf", autre.rsplit("/", 1)[-1]]
+                         if autre > nom else [autre.rsplit("/", 1)[-1], "kbis.pdf"])
+        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        reponse = self.client.get(default_storage.url(nom))
+        self.assertEqual(b"".join(reponse.streaming_content), b"%PDF secret du client")
+        self.assertEqual(self.client.get("/fichiers/inconnu.pdf").status_code, 404)
+        default_storage.delete(nom)
+        self.assertFalse(default_storage.exists(nom))

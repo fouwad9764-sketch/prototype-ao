@@ -43,7 +43,7 @@ crm/
 | `ADMIN_IDENTIFIANT`, `ADMIN_PASSWORD` | ton compte, créé au premier déploiement |
 | `ALLOWED_HOSTS` | adresse de l'appli, ex. `sola-crm.osc-fr1.scalingo.io` |
 | `DATABASE_URL` / `SCALINGO_POSTGRESQL_URL` | fournie par l'addon PostgreSQL |
-| `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | stockage des fichiers en France (sinon disque local, qui s'efface au redémarrage sur Scalingo) |
+| `S3_BUCKET`, `S3_ENDPOINT_URL`, `S3_REGION`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | **facultatif**. Sans elles, les fichiers sont rangés dans la base PostgreSQL, chiffrés (gratuit, en France, sauvegardés avec la base). À utiliser seulement si les fichiers dépassent un jour l'espace de la base. |
 | `MISTRAL_API_KEY` | clé Mistral (lecture du journal FMM ; plus tard analyse du DCE) |
 | `ANCIENNE_DATABASE_URL`, `ANCIENNE_CLE_CHIFFREMENT` | seulement le temps de la reprise des données (voir plus bas), à supprimer ensuite |
 
@@ -72,11 +72,10 @@ Tout se fait sur le site de Scalingo, depuis l'iPad. Région : **osc-fr1 (France
 
 1. **Créer l'appli** : « Create an app » → nom `sola-crm` → relier le dépôt GitHub
    `prototype-ao`, branche **`claude/vigilant-noether-ehda19`** (pas `main`, qui reste l'ancienne appli).
-2. **Ajouter la base** : onglet *Addons* → PostgreSQL, plus petite offre. La variable
-   `SCALINGO_POSTGRESQL_URL` est créée toute seule.
-3. **Stockage des fichiers en France** : créer un « bucket » chez Scaleway Object Storage, région
-   **Paris (fr-par)**, privé. Garder le nom du bucket et une clé d'accès (Access key + Secret key).
-4. **Variables** : onglet *Environment*, ajouter une par une :
+2. **Ajouter la base** : onglet *Addons* → PostgreSQL, plus petite offre (10 Go). La variable
+   `SCALINGO_POSTGRESQL_URL` est créée toute seule. Les fichiers (coffre, pièces) sont rangés dans
+   cette base, chiffrés : pas besoin d'autre hébergement.
+3. **Variables** : onglet *Environment*, ajouter une par une :
    - `PROJECT_DIR` = `crm`
    - `BUILDPACK_URL` = `https://github.com/Scalingo/python-buildpack`
    - `SECRET_KEY` = une longue suite de caractères au hasard (au moins 50)
@@ -85,13 +84,11 @@ Tout se fait sur le site de Scalingo, depuis l'iPad. Région : **osc-fr1 (France
      la perdre = notes, contacts et journal illisibles.**
    - `ADMIN_IDENTIFIANT` et `ADMIN_PASSWORD` = ton compte
    - `ALLOWED_HOSTS` = `sola-crm.osc-fr1.scalingo.io`
-   - `S3_BUCKET`, `S3_ENDPOINT_URL` = `https://s3.fr-par.scw.cloud`, `S3_REGION` = `fr-par`,
-     `S3_ACCESS_KEY`, `S3_SECRET_KEY`
    - `MISTRAL_API_KEY` = la même clé que l'ancienne appli
-5. **Déployer** : onglet *Deploy* → « Manual deploy » de la branche. Au premier déploiement, la base
+4. **Déployer** : onglet *Deploy* → « Manual deploy » de la branche. Au premier déploiement, la base
    est préparée et ton compte créé automatiquement.
-6. **Veille de nuit** : rien à faire, le fichier `cron.json` lance BOAMP + TED chaque jour à 3 h UTC (6 h à Mayotte).
-7. **Vérifier** : ouvrir `https://sola-crm.osc-fr1.scalingo.io/sante/` → doit afficher « ok ».
+5. **Veille de nuit** : rien à faire, le fichier `cron.json` lance BOAMP + TED chaque jour à 3 h UTC (6 h à Mayotte).
+6. **Vérifier** : ouvrir `https://sola-crm.osc-fr1.scalingo.io/sante/` → doit afficher « ok ».
 
 ## Reprendre les données de l'ancienne appli
 
@@ -113,6 +110,6 @@ côté les analyses et réglages (catalogue, infos devis) pour le lot 3. La rela
 ## Lots suivants
 
 1. ✅ **Lot 1** — socle, modèle de données, 6 écrans, règle « Suivi fait foi », import ZIP, tests.
-2. ✅ **Lot 2** — sources de veille (BOAMP, TED, journal FMM), reprise des données de l'ancienne appli, mise en ligne sur Scalingo + stockage S3 en France.
+2. ✅ **Lot 2** — sources de veille (BOAMP, TED, journal FMM), reprise des données de l'ancienne appli, mise en ligne sur Scalingo, fichiers chiffrés dans la base.
 3. **Lot 3** — IA Mistral (analyse du DCE, aide à la rédaction), DC1/DC2, mémoire, devis, export Word.
 4. **Plus tard** — comptes par personne et droits par pôle, « mot de passe oublié », note de capacités, RH / Juridique / Compta.

@@ -6,7 +6,7 @@ import os
 
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test
-from django.http import HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
@@ -101,3 +101,13 @@ def reprise_lancer(request):
     else:
         rep.lancer_reprise(essai=request.POST.get("mode") != "reelle")
     return redirect("reprise")
+
+
+def fichier(request, nom):
+    """Ouvre un fichier stocké (lien utilisé par l'administration). La connexion est exigée par le middleware."""
+    from django.core.files.storage import default_storage
+    try:
+        f = default_storage.open(nom)
+    except FileNotFoundError as exc:
+        raise Http404 from exc
+    return FileResponse(f, filename=nom.rsplit("/", 1)[-1])

@@ -50,3 +50,22 @@ class ParametreRepris(models.Model):
 
     def __str__(self):
         return self.cle
+
+
+class FichierStocke(models.Model):
+    """Un fichier (document du coffre, pièce de dossier, journal FMM…) rangé dans la base, chiffré.
+
+    Voir noyau/stockage.py : c'est le stockage par défaut, gratuit et hébergé en France avec la base.
+    """
+
+    nom = models.CharField(max_length=500, unique=True)
+    contenu = models.BinaryField()
+    taille = models.PositiveBigIntegerField(default=0, help_text="Taille d'origine, en octets.")
+    cree_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "fichier stocké"
+        verbose_name_plural = "fichiers stockés"
+
+    def __str__(self):
+        return self.nom

@@ -112,7 +112,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
-# Taille maximale d'un fichier envoyé (les fichiers vont sur le disque ou S3, pas en mémoire).
+# Taille maximale d'un fichier envoyé.
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
 TAILLE_MAX_FICHIER = 25 * 1024 * 1024
@@ -133,7 +133,8 @@ if os.getenv("S3_BUCKET"):
         },
     }
 else:
-    STOCKAGE_FICHIERS = {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+    # Par défaut : fichiers dans la base PostgreSQL, chiffrés (gratuit, en France, sauvegardé avec la base).
+    STOCKAGE_FICHIERS = {"BACKEND": "noyau.stockage.StockageBase"}
 
 STORAGES = {
     "default": STOCKAGE_FICHIERS,
