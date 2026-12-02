@@ -44,7 +44,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v19 (02/12/2026)"
+VERSION = "v19.1 (02/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -317,6 +317,45 @@ def creer_dossier_cb(client_id: str):
     st.session_state.nom_nouveau_dossier = ""
 
 
+def ouvrir_dossier_cb(cid: str, did: str | None, aller_mp: bool = False):
+    st.session_state.client_choisi, st.session_state.dossier_choisi = cid, did
+    if aller_mp:
+        st.session_state.espace = "mp"
+
+
+def fermer_dossier_cb():
+    st.session_state.dossier_choisi = None
+
+
+def nouveau_dossier_cb():
+    ss = st.session_state
+    cid = ss.get("nd_client")
+    if cid == "__nouveau__":
+        nom_c = (ss.get("nd_nouveau_client") or "").strip()
+        cid = BASE.creer_client(nom_c, QUI) if nom_c else None
+    nom_d = (ss.get("nd_nom") or "").strip()
+    if not (cid and nom_d):
+        ss.msg_nd = "Choisis (ou crée) le client et donne un nom au dossier."
+        return
+    did = BASE.creer_dossier(cid, nom_d, QUI)
+    ss.client_choisi, ss.dossier_choisi = cid, did
+    ss.nd_nom, ss.nd_nouveau_client, ss.msg_nd = "", "", ""
+
+
+def changer_client_cb(did: str):
+    ss = st.session_state
+    nouveau = ss.get(f"cc_{did}")
+    if nouveau and nouveau != ss.get("client_choisi"):
+        BASE.changer_client_dossier(did, nouveau, QUI)
+        ss.client_choisi, ss.dossier_choisi = nouveau, did
+
+
+def renommer_dossier_cb(did: str):
+    nom_r = (st.session_state.get(f"rn_{did}") or "").strip()
+    if nom_r:
+        BASE.renommer_dossier(did, nom_r, QUI)
+
+
 # ---------- Barre latérale ----------
 with st.sidebar:
     st.image(LOGO, width=96)
@@ -336,7 +375,10 @@ with st.sidebar:
     espace = st.radio("Espace", list(ESPACES), format_func=lambda k: ESPACES[k], key="espace",
                       label_visibility="collapsed")
     st.divider()
-    st.markdown("#### :material/folder_shared: Client et dossier")
+    _ouvert_c = st.session_state.get("client_choisi")
+    _ouvert_d = st.session_state.get("dossier_choisi")
+    selection = st.expander("Sélection manuelle (client / dossier)", icon=":material/folder_shared:", expanded=False)
+    selection.__enter__()
     liste_clients = BASE.clients()
     noms_clients = {c["id"]: c["nom"] for c in liste_clients}
     client_id = st.selectbox("Client", [None] + list(noms_clients), key="client_choisi",
@@ -368,6 +410,10 @@ with st.sidebar:
             st.info("Choisis ou crée un dossier.", icon=":material/folder_open:")
     else:
         st.info("Choisis ou crée un client.", icon=":material/apartment:")
+    selection.__exit__(None, None, None)
+    if client_id:
+        st.caption(f":material/folder_open: **{noms_clients.get(client_id, '')}**"
+                   + (f"  \n{noms_dossiers.get(dossier_id, '')}" if dossier_id else "  \nAucun dossier ouvert"))
 
     st.divider()
     with st.expander("Réglages de l'IA", icon=":material/tune:"):
@@ -539,6 +585,7 @@ def envoyer_trace(destinataire: str, objet: str, corps: str, copie: str = "", pj
     return True
 
 
+t_mp_dossiers = None
 (t_accueil, t_pilotage, t_clients, t_documents, t_fiche, t_veille, t_suivi, t_dossier, t_client, t_exigences,
  t_matrice, t_candidature, t_memoire, t_depot, t_export, t_devis, t_rendu) = (None,) * 17
 if espace == "tdb":
@@ -547,8 +594,14 @@ elif espace == "clients":
     t_clients, t_documents, t_fiche = st.tabs([":material/groups: Liste des clients", ":material/lock: Documents",
                                                ":material/badge: Fiche client"])
 elif espace == "mp":
-    t_veille, g_analyser, g_rediger, g_deposer, g_suivre = st.tabs(
-        [":material/radar: Veille", ":material/search: 1. Analyser", ":material/edit_document: 2. Rédiger",
+    if client_id and dossier_id:
+        b1, b2 = st.columns([5, 1])
+        b1.markdown(f":material/folder_open: **{noms_clients.get(client_id, '')}** · {noms_dossiers.get(dossier_id, '')}")
+        b2.button("Fermer", icon=":material/close:", on_click=fermer_dossier_cb, key="bandeau_fermer")
+    else:
+        st.caption(":material/info: Aucun dossier ouvert : ouvre-le ou crée-le dans l'onglet **Dossiers**.")
+    t_mp_dossiers, t_veille, g_analyser, g_rediger, g_deposer, g_suivre = st.tabs(
+        [":material/folder_copy: Dossiers", ":material/radar: Veille", ":material/search: 1. Analyser", ":material/edit_document: 2. Rédiger",
          ":material/inventory_2: 3. Déposer", ":material/timeline: 4. Suivre"])
     with g_analyser:
         t_dossier, t_client, t_exigences, t_matrice = st.tabs(
@@ -855,6 +908,23 @@ if t_clients is not None:
                     BASE.enregistrer_client(avant["id"], contenu_c, QUI)
             st.caption(":material/edit: Statut, mots-clés et « ce qui manque » se modifient directement dans le tableau. "
                        "Le détail (CA, références, assurances…) est dans l'onglet « Fiche client ».")
+            st.divider()
+            entete("folder_copy", "Dossiers d'un client")
+            choix_cd = st.selectbox("Client", [None] + [l["id"] for l in lignes_c], key="cd_client",
+                                    format_func=lambda x: "— Choisir —" if x is None else
+                                    next(l["Client"] for l in lignes_c if l["id"] == x))
+            if choix_cd:
+                dossiers_cd = BASE.dossiers(choix_cd)
+                if not dossiers_cd:
+                    st.caption("Aucun dossier pour ce client.")
+                for d in dossiers_cd:
+                    a, b = st.columns([5, 1])
+                    a.markdown(f"**{d['nom']}** · {d['statut']} · {d['date_limite'] or '—'}")
+                    b.button("Ouvrir", key=f"cd_o_{d['id']}", on_click=ouvrir_dossier_cb,
+                             args=(choix_cd, d["id"], True))
+                st.button("Nouveau dossier pour ce client", icon=":material/create_new_folder:",
+                          on_click=lambda c=choix_cd: st.session_state.update(nd_client=c, espace="mp"))
+
 
 
 # ---------- Coffre de documents des clients ----------
@@ -1068,6 +1138,65 @@ if t_suivi is not None:
 
 
 # ---------- Veille : journal d'annonces -> avis -> clients concernés ----------
+# ---------- Marchés publics : liste des dossiers (ouvrir, créer, rattacher) ----------
+if t_mp_dossiers is not None:
+    with t_mp_dossiers:
+        clients_nd = {c["id"]: c["nom"] for c in BASE.clients()}
+        with st.expander("Nouveau dossier", icon=":material/create_new_folder:", expanded=not BASE.dossiers()):
+            n1, n2 = st.columns(2)
+            n1.selectbox("Client", [None, "__nouveau__"] + list(clients_nd), key="nd_client",
+                         format_func=lambda x: "— Choisir —" if x is None else (
+                             "➕ Nouveau client…" if x == "__nouveau__" else clients_nd[x]))
+            if st.session_state.get("nd_client") == "__nouveau__":
+                n1.text_input("Nom du nouveau client", key="nd_nouveau_client")
+            n2.text_input("Nom du dossier", key="nd_nom", placeholder="ex. GIP CARIF OREF – Formation lot 2")
+            st.button("Créer et ouvrir", icon=":material/add:", type="primary", on_click=nouveau_dossier_cb)
+            if st.session_state.get("msg_nd"):
+                st.warning(st.session_state.msg_nd)
+
+        if client_id and dossier_id:
+            with st.expander("Dossier ouvert : renommer ou rattacher à un autre client", icon=":material/edit:"):
+                r1, r2 = st.columns(2)
+                r1.text_input("Nouveau nom", key=f"rn_{dossier_id}",
+                              value=noms_dossiers.get(dossier_id, "").split(" · ")[0])
+                r1.button("Renommer", icon=":material/edit:", on_click=renommer_dossier_cb, args=(dossier_id,))
+                r2.selectbox("Client du dossier", list(clients_nd), key=f"cc_{dossier_id}",
+                             index=list(clients_nd).index(client_id), format_func=lambda x: clients_nd[x])
+                r2.button("Rattacher à ce client", icon=":material/swap_horiz:", on_click=changer_client_cb,
+                          args=(dossier_id,))
+
+        tous_md = BASE.dossiers()
+        f1, f2 = st.columns(2)
+        filtre_c = f1.selectbox("Client", [None] + list(clients_nd), key="md_client",
+                                format_func=lambda x: "Tous les clients" if x is None else clients_nd[x])
+        filtre_s = f2.multiselect("Statut", STATUTS_DOSSIER, key="md_statut",
+                                  placeholder="Tous les statuts")
+        vus = [d for d in tous_md if (not filtre_c or d["client_id"] == filtre_c)
+               and (not filtre_s or d["statut"] in filtre_s)]
+
+        def tri_md(d):
+            lim = pilotage.lire_date(d["date_limite"])
+            fini = d["statut"] in ("Gagné", "Perdu", "No-go", "Abandonné")
+            return (fini, lim is None, lim or date.max)
+
+        st.caption(f"{len(vus)} dossier(s) · triés par date limite, les dossiers terminés en dernier.")
+        for d in sorted(vus, key=tri_md):
+            lim = pilotage.lire_date(d["date_limite"])
+            j_md = None if lim is None else (lim - date.today()).days
+            ouvert = d["id"] == dossier_id
+            with st.container(border=True):
+                a, b = st.columns([5, 1])
+                delai_md = "" if j_md is None or d["statut"] in ("Gagné", "Perdu", "No-go", "Abandonné", "Déposé") else (
+                    " · :red[dépassée]" if j_md < 0 else f" · **J-{j_md}**")
+                a.markdown(("📂 " if ouvert else "") + f"**{d['nom']}**  \n:material/apartment: {d['client']} · "
+                           f"{d['statut']} · {d['date_limite'] or 'date limite ?'}{delai_md}")
+                if ouvert:
+                    b.button("Fermer", key=f"md_f_{d['id']}", on_click=fermer_dossier_cb)
+                else:
+                    b.button("Ouvrir", key=f"md_o_{d['id']}", type="primary", on_click=ouvrir_dossier_cb,
+                             args=(d["client_id"], d["id"]))
+
+
 if t_veille is not None:
     with t_veille:
         entete("radar", "Analyser un journal d'annonces")

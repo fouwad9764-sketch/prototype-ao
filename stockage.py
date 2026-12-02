@@ -225,6 +225,16 @@ class Base:
             return self._lignes(requete + " WHERE d.client_id = ? ORDER BY d.maj_le DESC", (client_id,))
         return self._lignes(requete + " ORDER BY d.maj_le DESC")
 
+    def changer_client_dossier(self, dossier_id: str, client_id: str, par: str) -> None:
+        """Rattache un dossier à un autre client (erreur de rattachement, reprise d'un dossier)."""
+        self._executer("UPDATE dossiers SET client_id = ?, maj_le = ?, maj_par = ? WHERE id = ?",
+                       (client_id, _maintenant(), par, dossier_id))
+        self.tracer(par, "Dossier rattaché à un autre client", dossier_id)
+
+    def renommer_dossier(self, dossier_id: str, nom: str, par: str) -> None:
+        self._executer("UPDATE dossiers SET nom = ?, maj_le = ?, maj_par = ? WHERE id = ?",
+                       (nom.strip(), _maintenant(), par, dossier_id))
+
     def lire_dossier(self, client_id: str, dossier_id: str) -> dict:
         lignes = self._lignes("SELECT contenu FROM dossiers WHERE id = ? AND client_id = ?", (dossier_id, client_id))
         if not lignes:
