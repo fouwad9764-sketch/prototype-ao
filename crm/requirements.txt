@@ -1,0 +1,9 @@
+Django==5.2.8
+django-htmx==1.23.0
+dj-database-url==2.3.0
+cryptography==51.0.0
+whitenoise==6.8.2
+gunicorn==23.0.0
+django-storages[s3]==1.14.4
+boto3==1.44.18
+psycopg[binary]==3.3.9

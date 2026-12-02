@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Clients{% endblock %}
+{% block fil %} › <strong>Clients</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <h1>Clients</h1>
+  <form method="get" class="pousse" style="min-width:260px"><input type="search" name="q" value="{{ q }}" placeholder="Chercher un client…" aria-label="Chercher un client"></form>
+  <a class="btn principal" href="{% url 'clients:nouveau' %}">+ Nouveau client</a>
+</div>
+<div class="tableau"><table>
+  <thead><tr><th>Client</th><th>Activité</th><th>Documents</th><th>Alertes</th><th>Dossiers en cours</th></tr></thead>
+  <tbody>
+  {% for l in lignes %}
+    <tr>
+      <td class="nom"><a href="{{ l.c.get_absolute_url }}">{{ l.c.nom }}</a></td>
+      <td class="discret">{{ l.c.activite|truncatechars:60 }}</td>
+      <td><span class="etiquette {{ l.coffre|classe }}">{{ l.coffre }}</span></td>
+      <td>{% if l.alertes %}<span class="etiquette danger">{{ l.alertes }}</span>{% else %}—{% endif %}</td>
+      <td>{{ l.en_cours|default:"—" }}</td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="vide">Aucun client{% if q %} pour « {{ q }} »{% endif %}.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

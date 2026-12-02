@@ -1,0 +1,11 @@
+{% if form.non_field_errors %}<div class="erreur">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<div class="grille-form">
+{% for f in form %}
+  <div class="champ {% if f.widget_type == 'textarea' or f.name == 'nom' or f.name == 'titre' or f.name == 'archive' %}large{% endif %}">
+    <label for="{{ f.id_for_label }}">{{ f.label }}</label>
+    {{ f }}
+    {% if f.help_text %}<div class="aide">{{ f.help_text }}</div>{% endif %}
+    {% for e in f.errors %}<div class="erreur">{{ e }}</div>{% endfor %}
+  </div>
+{% endfor %}
+</div>

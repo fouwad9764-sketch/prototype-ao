@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Veille{% endblock %}
+{% block fil %} › Marchés publics › <strong>Veille</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  {% include "marches/_onglets.html" %}
+  <a class="btn principal pousse" href="{% url 'marches:avis_nouveau' %}">+ Ajouter un avis</a>
+</div>
+<div class="barre">
+  <a class="puce-filtre {% if filtre == 'a_traiter' %}actif{% endif %}" href="?filtre=a_traiter">À traiter · {{ compteurs.a_traiter }}</a>
+  <a class="puce-filtre {% if filtre == 'jour' %}actif{% endif %}" href="?filtre=jour">Du jour · {{ compteurs.jour }}</a>
+  <a class="puce-filtre {% if filtre == 'retenus' %}actif{% endif %}" href="?filtre=retenus">Retenus · {{ compteurs.retenus }}</a>
+  <a class="puce-filtre {% if filtre == 'ecartes' %}actif{% endif %}" href="?filtre=ecartes">Écartés · {{ compteurs.ecartes }}</a>
+  <a class="puce-filtre {% if prioritaires %}actif{% endif %}" href="?filtre={{ filtre }}{% if not prioritaires %}&prioritaires=1{% endif %}">Prioritaires seulement</a>
+  <span class="pousse discret">Sources : BOAMP · TED · FMM (branchement au lot 2)</span>
+</div>
+<div class="pile">
+{% for a in annotes %}
+  {% include "marches/_avis.html" %}
+{% empty %}
+  <div class="carte vide">Aucun avis ici. Ajoute un avis à la main en attendant le branchement des sources.</div>
+{% endfor %}
+</div>
+{% endblock %}

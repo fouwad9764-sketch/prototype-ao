@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block fil %}{% include "_fil.html" %} › <strong>{% if c %}Modifier{% else %}Nouveau{% endif %}</strong>{% endblock %}
+{% block contenu %}
+<div class="carte">
+  <h1 style="margin-bottom:16px">{{ titre }}</h1>
+  <form method="post">{% csrf_token %}
+    {% include "_form.html" %}
+    <div class="barre"><button class="btn principal" type="submit">Enregistrer</button>
+      <a class="btn" href="{% if c %}{{ c.get_absolute_url }}{% else %}{% url 'clients:liste' %}{% endif %}">Annuler</a></div>
+  </form>
+</div>
+{% endblock %}

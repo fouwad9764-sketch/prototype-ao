@@ -1,0 +1,259 @@
+import zipfile
+from datetime import date
+
+from django.contrib import messages
+from django.db.models import Q
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from clients.models import Client
+
+from . import regles, services
+from .forms import AvisForm, DossierForm, EvenementForm, ImportForm, PieceForm, StatutForm
+from .models import Avis, Dossier, Exigence, Piece
+from .veille import annoter
+
+
+# ---------- Veille ----------
+def veille(request):
+    filtre = request.GET.get("filtre", "a_traiter")
+    avis = Avis.objects.all()
+    if filtre == "jour":
+        avis = avis.filter(repere_le__date=date.today())
+    elif filtre == "retenus":
+        avis = avis.filter(statut=Avis.DOSSIER_CREE)
+    elif filtre == "ecartes":
+        avis = avis.filter(statut=Avis.ECARTE)
+    else:
+        avis = avis.filter(statut__in=[Avis.NOUVEAU, Avis.RETENU])
+    annotes = sorted(annoter(avis), key=lambda a: (not a.prioritaire, a.avis.date_limite or date.max))
+    if request.GET.get("prioritaires"):
+        annotes = [a for a in annotes if a.prioritaire]
+    compteurs = {
+        "jour": Avis.objects.filter(repere_le__date=date.today()).count(),
+        "a_traiter": Avis.objects.filter(statut__in=[Avis.NOUVEAU, Avis.RETENU]).count(),
+        "retenus": Avis.objects.filter(statut=Avis.DOSSIER_CREE).count(),
+        "ecartes": Avis.objects.filter(statut=Avis.ECARTE).count(),
+    }
+    return render(request, "marches/veille.html", {
+        "annotes": annotes, "filtre": filtre, "compteurs": compteurs,
+        "prioritaires": bool(request.GET.get("prioritaires")), "clients": Client.objects.all(), "vue": "veille"})
+
+
+def avis_nouveau(request):
+    form = AvisForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        avis = form.save()
+        avis.rapprocher()
+        messages.success(request, f"Avis ajouté. {avis.clients_rapproches.count()} client(s) rapproché(s).")
+        return redirect("marches:veille")
+    return render(request, "marches/formulaire.html", {
+        "form": form, "titre": "Ajouter un avis à la main", "vue": "veille",
+        "fil": [("Marchés publics", None), ("Veille", "marches:veille")]})
+
+
+@require_POST
+def avis_retenir(request, pk):
+    avis = get_object_or_404(Avis, pk=pk)
+    client = Client.objects.filter(pk=request.POST.get("client") or None).first()
+    dossier = services.retenir_avis(avis, client=client, par=request.user)
+    messages.success(request, "Dossier créé à partir de l'avis.")
+    return redirect(dossier)
+
+
+@require_POST
+def avis_ecarter(request, pk):
+    avis = get_object_or_404(Avis, pk=pk)
+    avis.statut = Avis.NOUVEAU if avis.statut == Avis.ECARTE else Avis.ECARTE
+    avis.save(update_fields=["statut"])
+    if request.htmx:
+        return render(request, "marches/_avis_ecarte.html", {"avis": avis})
+    return redirect("marches:veille")
+
+
+# ---------- Dossiers ----------
+def dossiers(request):
+    q = request.GET.get("q", "").strip()
+    liste = Dossier.objects.filter(statut__in=regles.A_TRAVAILLER).select_related("client") \
+        .prefetch_related("etapes", "pieces")
+    if q:
+        liste = liste.filter(Q(nom__icontains=q) | Q(client__nom__icontains=q) | Q(acheteur__icontains=q))
+    return render(request, "marches/dossiers.html", {"dossiers": liste, "q": q, "vue": "dossiers"})
+
+
+def dossier_nouveau(request):
+    form = DossierForm(request.POST or None, initial={"client": request.GET.get("client")})
+    if request.method == "POST" and form.is_valid():
+        dossier = form.save(commit=False)
+        dossier.cree_par = request.user
+        dossier.save()
+        return redirect(dossier)
+    return render(request, "marches/formulaire.html", {
+        "form": form, "titre": "Nouveau dossier", "vue": "dossiers",
+        "fil": [("Marchés publics", None), ("Dossiers", "marches:dossiers")]})
+
+
+def dossier(request, pk):
+    d = get_object_or_404(Dossier.objects.select_related("client", "avis"), pk=pk)
+    pastilles = d.pastilles()
+    phase = request.GET.get("phase") or d.phase()
+    if phase not in regles.PHASES:
+        phase = d.phase()
+    pieces = list(d.pieces.all())
+    return render(request, "marches/dossier.html", {
+        "d": d, "pastilles": pastilles, "phase": phase, "phases": regles.PHASES,
+        "phase_courante": d.phase(), "pastilles_phase": [p for p in pastilles if p.phase == phase],
+        "phases_faites": {ph for ph in regles.PHASES if all(p.faite for p in pastilles if p.phase == ph)},
+        "exigences": d.exigences.all(), "pieces": pieces,
+        "statut_form": StatutForm(initial={"statut": d.statut, "date_depot": d.date_depot}),
+        "piece_form": PieceForm(initial={"categorie": "DCE reçu" if phase == "Analyser" else "Pièces déposées"}),
+        "vue": "dossiers" if d.a_travailler else "suivi"})
+
+
+def dossier_modifier(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    form = DossierForm(request.POST or None, instance=d)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Dossier enregistré.")
+        return redirect(d)
+    return render(request, "marches/formulaire.html", {
+        "form": form, "titre": f"Modifier « {d.nom} »", "vue": "dossiers",
+        "fil": [("Marchés publics", None), ("Dossiers", "marches:dossiers"), (d.nom, d.get_absolute_url())]})
+
+
+@require_POST
+def dossier_statut(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    form = StatutForm(request.POST)
+    if form.is_valid():
+        services.changer_statut(d, form.cleaned_data["statut"], request.user,
+                                date_depot=form.cleaned_data["date_depot"])
+        messages.success(request, f"Statut : {d.statut}.")
+        if not d.a_travailler:
+            return redirect("marches:suivi_dossier", pk=d.pk)
+    return redirect(d)
+
+
+@require_POST
+def dossier_etape(request, pk, code):
+    d = get_object_or_404(Dossier, pk=pk)
+    services.basculer_etape(d, code, request.user)
+    suite = request.POST.get("suite", "")
+    if suite and url_has_allowed_host_and_scheme(suite, allowed_hosts={request.get_host()}):
+        return redirect(suite)
+    return redirect(d)
+
+
+@require_POST
+def dossier_piece(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    form = PieceForm(request.POST, request.FILES)
+    if form.is_valid():
+        f = form.cleaned_data["fichier"]
+        services.ranger_piece(d, form.cleaned_data["categorie"], f.name, f, request.user)
+        messages.success(request, f"« {f.name} » rangé dans {form.cleaned_data['categorie']}.")
+    else:
+        messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
+    suite = request.POST.get("suite", "")
+    if suite and url_has_allowed_host_and_scheme(suite, allowed_hosts={request.get_host()}):
+        return redirect(suite)
+    return redirect(d)
+
+
+def piece_telecharger(request, pk):
+    piece = get_object_or_404(Piece, pk=pk)
+    try:
+        return FileResponse(piece.fichier.open("rb"), as_attachment=False, filename=piece.nom)
+    except FileNotFoundError as exc:
+        raise Http404("Fichier introuvable") from exc
+
+
+@require_POST
+def exigence_basculer(request, pk):
+    e = get_object_or_404(Exigence, pk=pk)
+    e.couverte = not e.couverte
+    e.save(update_fields=["couverte"])
+    if request.htmx:
+        return render(request, "marches/_exigence.html", {"e": e})
+    return redirect(e.dossier)
+
+
+# ---------- Suivi ----------
+def suivi(request):
+    filtre = request.GET.get("statut", "")
+    liste = Dossier.objects.select_related("client").prefetch_related("etapes", "pieces")
+    if filtre:
+        liste = liste.filter(statut=filtre)
+    # En cours d'abord (date limite la plus proche), puis déposés, puis terminés (les plus récents d'abord)
+    rang = {s: i for i, s in enumerate(["En analyse", "Go", "En préparation", "Déposé", "Gagné", "Perdu",
+                                        "No-go", "Abandonné"])}
+    liste = sorted(liste, key=lambda d: (0 if d.a_travailler else 1 if d.statut == "Déposé" else 2,
+                                         (d.date_limite or date.max).toordinal() if d.a_travailler
+                                         else -(d.date_depot or date.min).toordinal(), rang.get(d.statut, 9)))
+    lignes = [(d, d.etapes_suivi()) for d in liste]
+    return render(request, "marches/suivi.html", {
+        "lignes": lignes, "filtre": filtre, "statuts": [s for s, _ in Dossier.STATUTS], "vue": "suivi"})
+
+
+def suivi_dossier(request, pk):
+    d = get_object_or_404(Dossier.objects.select_related("client"), pk=pk)
+    form = EvenementForm(request.POST or None, initial={"date": date.today()})
+    if request.method == "POST" and form.is_valid():
+        ev = form.save(commit=False)
+        ev.dossier, ev.par = d, request.user
+        ev.save()
+        messages.success(request, "Ajouté au journal.")
+        return redirect("marches:suivi_dossier", pk=d.pk)
+    pieces = {c: [] for c in regles.CATEGORIES_PIECES}
+    for p in d.pieces.all():
+        pieces.setdefault(p.categorie, []).append(p)
+    return render(request, "marches/suivi_dossier.html", {
+        "d": d, "etapes": d.etapes_suivi(), "form": form, "journal": d.journal.select_related("par"),
+        "pieces": pieces, "piece_form": PieceForm(),
+        "statut_form": StatutForm(initial={"statut": d.statut, "date_depot": d.date_depot}), "vue": "suivi"})
+
+
+def suivi_import(request):
+    form = ImportForm(request.POST or None, request.FILES or None)
+    if request.method == "POST" and form.is_valid():
+        c = form.cleaned_data
+        try:
+            d = services.importer_dossier_depose(
+                nom=c["nom"], client=c["client"], statut=c["statut"], date_depot=c["date_depot"],
+                acheteur=c["acheteur"], date_limite=c["date_limite"], archive=c["archive"], par=request.user)
+        except (zipfile.BadZipFile, ValueError) as exc:  # ZIP abîmé : on l'explique au lieu d'une page d'erreur
+            messages.error(request, f"Import impossible : le fichier ZIP n'a pas pu être lu ({exc}).")
+        else:
+            messages.success(request, f"Dossier importé avec {d.pieces.count()} pièce(s).")
+            return redirect("marches:suivi_dossier", pk=d.pk)
+    return render(request, "marches/formulaire.html", {
+        "form": form, "titre": "Importer un dossier déjà déposé", "vue": "suivi", "fichiers": True,
+        "aide": "Pour un dossier préparé hors de l'appli. Range les fichiers du ZIP dans des dossiers "
+                "« DCE », « Preuves de dépôt », « Courriers » : le reste va dans « Pièces déposées ». "
+                "Les attestations (Kbis, URSSAF…) mettent aussi à jour le coffre du client.",
+        "fil": [("Marchés publics", None), ("Suivi", "marches:suivi")]})
+
+
+def compte_rendu(request):
+    clients = Client.objects.filter(dossiers__isnull=False).distinct()
+    client = Client.objects.filter(pk=request.GET.get("client") or None).first()
+    texte = ""
+    if client:
+        lignes = []
+        for d in client.dossiers.exclude(statut__in=["No-go", "Abandonné"]).order_by("-date_depot", "date_limite"):
+            detail = d.statut
+            if d.date_depot:
+                detail += f", déposé le {d.date_depot:%d/%m/%Y}"
+            elif d.date_limite:
+                detail += f", date limite le {d.date_limite:%d/%m/%Y}"
+            if d.prochaine_action:
+                detail += f". Prochaine étape : {d.prochaine_action}"
+            lignes.append(f"- {d.nom}{f' ({d.acheteur})' if d.acheteur else ''} : {detail}.")
+        texte = (f"Bonjour,\n\nVoici le point sur vos réponses aux marchés publics :\n\n"
+                 + ("\n".join(lignes) or "[À COMPLÉTER]")
+                 + f"\n\n[À COMPLÉTER : commentaires]\n\nBien cordialement,\n\n{request.user}\nSOLA CONSEILS")
+    return render(request, "marches/compte_rendu.html", {
+        "clients": clients, "client": client, "texte": texte, "vue": "suivi"})

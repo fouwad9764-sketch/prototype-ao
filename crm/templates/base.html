@@ -1,0 +1,33 @@
+{% load static %}<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titre %}SOLA{% endblock %} · CRM SOLA</title>
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+<script src="{% static 'js/htmx.min.js' %}" defer></script>
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+{% if user.is_authenticated %}
+<header class="entete">
+  <a class="logo" href="{% url 'tableau_de_bord' %}">SOLA</a>
+  <a class="espace {% if espace == 'accueil' %}actif{% endif %}" href="{% url 'tableau_de_bord' %}">Tableau de bord</a>
+  <a class="espace {% if espace == 'clients' %}actif{% endif %}" href="{% url 'clients:liste' %}">Clients</a>
+  <a class="espace {% if vue %}actif{% endif %}" href="{% url 'marches:veille' %}">Marchés publics</a>
+  {% if poles_inactifs %}<span class="bientot">{% for p in poles_inactifs %}{{ p.nom }}{% if not forloop.last %} · {% endif %}{% endfor %}<span class="badge-bientot">bientôt</span></span>{% endif %}
+  <span class="droite">{{ user.prenom }}
+    <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button class="btn lien petit" type="submit">Se déconnecter</button></form>
+  </span>
+</header>
+{% endif %}
+<main class="page">
+  {% block fil_complet %}
+  <nav class="fil" aria-label="Fil d'Ariane">
+    <a href="{% url 'tableau_de_bord' %}">Accueil</a>{% block fil %}{% endblock %}
+  </nav>
+  {% endblock %}
+  {% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
+  {% block contenu %}{% endblock %}
+</main>
+</body>
+</html>

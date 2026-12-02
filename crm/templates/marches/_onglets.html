@@ -1,0 +1,5 @@
+<nav class="onglets" aria-label="Vues Marchés publics">
+  <a href="{% url 'marches:veille' %}" class="{% if vue == 'veille' %}actif{% endif %}">Veille</a>
+  <a href="{% url 'marches:dossiers' %}" class="{% if vue == 'dossiers' %}actif{% endif %}">Dossiers</a>
+  <a href="{% url 'marches:suivi' %}" class="{% if vue == 'suivi' %}actif{% endif %}">Suivi</a>
+</nav>

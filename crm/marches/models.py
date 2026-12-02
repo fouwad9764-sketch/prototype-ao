@@ -1,0 +1,168 @@
+from django.conf import settings
+from django.db import models
+from django.urls import reverse
+
+from noyau.chiffrement import TexteChiffre
+
+from . import regles
+
+
+class Avis(models.Model):
+    """Un avis de marché repéré par la veille (BOAMP, TED, journal FMM ou saisi à la main)."""
+
+    SOURCES = [("BOAMP", "BOAMP"), ("TED", "TED"), ("FMM", "Journal FMM"), ("AUTRE", "Autre")]
+    NOUVEAU, RETENU, ECARTE, DOSSIER_CREE = "Nouveau", "Retenu", "Écarté", "Dossier créé"
+    STATUTS = [(s, s) for s in (NOUVEAU, RETENU, ECARTE, DOSSIER_CREE)]
+
+    source = models.CharField(max_length=10, choices=SOURCES, default="AUTRE")
+    reference = models.CharField("référence", max_length=120, blank=True)
+    titre = models.CharField(max_length=500)
+    acheteur = models.CharField(max_length=300, blank=True)
+    date_limite = models.DateField("date limite", null=True, blank=True)
+    montant = models.DecimalField("montant estimé (€)", max_digits=14, decimal_places=0, null=True, blank=True)
+    lien = models.URLField(max_length=500, blank=True)
+    texte = models.TextField("résumé / texte de l'avis", blank=True)
+    publie_le = models.DateField("publié le", null=True, blank=True)
+    repere_le = models.DateTimeField(auto_now_add=True)
+    statut = models.CharField(max_length=20, choices=STATUTS, default=NOUVEAU)
+    clients_rapproches = models.ManyToManyField("clients.Client", blank=True, related_name="avis_rapproches")
+
+    class Meta:
+        ordering = ["date_limite", "-repere_le"]
+        verbose_name_plural = "avis"
+        constraints = [models.UniqueConstraint(fields=["source", "reference"], condition=~models.Q(reference=""),
+                                               name="avis_unique_par_source")]
+
+    def __str__(self):
+        return self.titre
+
+    def rapprocher(self):
+        """Rattache l'avis aux clients dont un mot-clé apparaît dans le titre ou le texte."""
+        from clients.models import Client
+        self.clients_rapproches.set(regles.clients_correspondants(f"{self.titre} {self.texte}", Client.objects.all()))
+
+
+class Dossier(models.Model):
+    """Une réponse à un appel d'offres, pour le compte d'un client."""
+
+    EN_ANALYSE, GO, NO_GO, EN_PREPARATION = "En analyse", "Go", "No-go", "En préparation"
+    DEPOSE, GAGNE, PERDU, ABANDONNE = "Déposé", "Gagné", "Perdu", "Abandonné"
+    STATUTS = [(s, s) for s in (EN_ANALYSE, GO, NO_GO, EN_PREPARATION, DEPOSE, GAGNE, PERDU, ABANDONNE)]
+
+    nom = models.CharField(max_length=300)
+    client = models.ForeignKey("clients.Client", on_delete=models.PROTECT, null=True, blank=True,
+                               related_name="dossiers")
+    avis = models.ForeignKey(Avis, on_delete=models.SET_NULL, null=True, blank=True, related_name="dossiers")
+    acheteur = models.CharField(max_length=300, blank=True)
+    reference = models.CharField("référence du marché", max_length=120, blank=True)
+    plateforme = models.CharField("plateforme de dépôt", max_length=200, blank=True)
+    montant = models.DecimalField("montant (€)", max_digits=14, decimal_places=0, null=True, blank=True)
+    date_limite = models.DateField("date limite", null=True, blank=True)
+    date_depot = models.DateField("déposé le", null=True, blank=True)
+    statut = models.CharField(max_length=20, choices=STATUTS, default=EN_ANALYSE)
+    prochaine_action = models.CharField("prochaine action", max_length=300, blank=True)
+    echeance_action = models.DateField("échéance de l'action", null=True, blank=True)
+    notes = TexteChiffre(blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    maj_le = models.DateTimeField(auto_now=True)
+    cree_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ["date_limite", "nom"]
+
+    def __str__(self):
+        return self.nom
+
+    def get_absolute_url(self):
+        return reverse("marches:dossier", args=[self.pk])
+
+    # ----- Règles (toutes dans regles.py, ici seulement des raccourcis) -----
+    @property
+    def a_travailler(self) -> bool:
+        return regles.a_travailler(self.statut)
+
+    def codes_faits(self) -> set[str]:
+        return {e.code for e in self.etapes.all()}
+
+    def categories_pieces(self) -> set[str]:
+        return {p.categorie for p in self.pieces.all()}
+
+    def pastilles(self):
+        return regles.pastilles(self.statut, self.codes_faits(), self.categories_pieces())
+
+    def phase(self) -> str:
+        return regles.phase_courante(self.statut, self.codes_faits(), self.categories_pieces())
+
+    def etapes_suivi(self):
+        return regles.etapes_suivi(self.statut, self.codes_faits(), self.categories_pieces())
+
+    def jours_restants(self):
+        return regles.jours_avant(self.date_limite)
+
+
+class EtapeFaite(models.Model):
+    """Une étape cochée à la main (pastille de travail ou étape du suivi)."""
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="etapes")
+    code = models.CharField(max_length=40)
+    faite_le = models.DateTimeField(auto_now_add=True)
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["dossier", "code"], name="etape_unique")]
+
+
+def chemin_piece(instance, nom):
+    return f"dossiers/{instance.dossier_id}/{nom}"
+
+
+class Piece(models.Model):
+    """Un fichier rangé dans un dossier."""
+
+    CATEGORIES = [(c, c) for c in regles.CATEGORIES_PIECES]
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="pieces")
+    categorie = models.CharField("catégorie", max_length=40, choices=CATEGORIES)
+    fichier = models.FileField(upload_to=chemin_piece)
+    nom = models.CharField(max_length=255)
+    ajoute_le = models.DateTimeField(auto_now_add=True)
+    ajoute_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        ordering = ["categorie", "nom"]
+        verbose_name = "pièce"
+
+    def __str__(self):
+        return self.nom
+
+
+class Evenement(models.Model):
+    """Une ligne du journal d'un dossier (échange, dépôt, résultat, note…)."""
+
+    TYPES = [(t, t) for t in ("Échange avec l'acheteur", "Échange avec le client", "Dépôt sur la plateforme",
+                              "Demande de complément", "Réponse envoyée", "Résultat", "Note interne",
+                              "Changement de statut")]
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="journal")
+    date = models.DateField()
+    type = models.CharField(max_length=40, choices=TYPES)
+    texte = TexteChiffre()
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    saisi_le = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-saisi_le"]
+        verbose_name = "événement"
+
+
+class Exigence(models.Model):
+    """Une ligne de la check-list de conformité, créée au passage en « Go »."""
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="exigences")
+    libelle = models.CharField("exigence", max_length=400)
+    couverte = models.BooleanField(default=False)
+    ordre = models.PositiveSmallIntegerField(default=0)
+    a_valider = models.BooleanField(default=True, help_text="Ligne proposée automatiquement, à vérifier avec le RC.")
+
+    class Meta:
+        ordering = ["ordre", "pk"]

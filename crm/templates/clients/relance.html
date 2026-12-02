@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block titre %}Relance {{ c.nom }}{% endblock %}
+{% block fil %} › <a href="{% url 'clients:liste' %}">Clients</a> › <a href="{{ c.get_absolute_url }}">{{ c.nom }}</a> › <strong>Mail de relance</strong>{% endblock %}
+{% block contenu %}
+<div class="carte">
+  <h1>Mail de relance — brouillon</h1>
+  <p class="encadre mt">L'appli n'envoie rien toute seule. Relis le texte, corrige-le si besoin, puis ouvre-le dans ta messagerie pour l'envoyer.</p>
+  <div class="champ"><label>Objet</label><input type="text" value="{{ objet }}" readonly></div>
+  <div class="champ"><label>Message</label><textarea rows="12" readonly>{{ corps }}</textarea></div>
+  <div class="barre"><a class="btn principal" href="{{ mailto }}">Ouvrir dans ma messagerie</a><a class="btn" href="{{ c.get_absolute_url }}">Retour à la fiche</a></div>
+</div>
+{% endblock %}

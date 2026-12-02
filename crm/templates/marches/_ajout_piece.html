@@ -1,0 +1,6 @@
+<form method="post" enctype="multipart/form-data" action="{% url 'marches:dossier_piece' d.pk %}" class="barre" style="margin:0">{% csrf_token %}
+  <input type="hidden" name="categorie" value="{{ categorie }}">
+  <input type="hidden" name="suite" value="{{ request.get_full_path }}">
+  <input type="file" name="fichier" required aria-label="Fichier à ranger dans {{ categorie }}">
+  <button class="btn contour" type="submit">Ranger dans « {{ categorie }} »</button>
+</form>
