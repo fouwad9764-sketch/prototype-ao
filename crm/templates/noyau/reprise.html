@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block titre %}Reprise des données{% endblock %}
+{% block fil %} › <strong>Reprise des données</strong>{% endblock %}
+{% block contenu %}
+<h1>Reprise des données de l'ancienne appli</h1>
+<p class="discret" style="max-width:65ch">Recopie clients, coffre, dossiers, suivi, pièces et avis de veille depuis l'ancienne appli.
+L'ancienne appli n'est jamais modifiée. On peut relancer sans risque : ce qui est déjà repris n'est pas recopié.</p>
+
+<section class="carte pile" style="margin-bottom:16px">
+  <h2>1. Les deux variables sur Scalingo</h2>
+  <div>{% if url_ok %}✅{% else %}❌{% endif %} <code>ANCIENNE_DATABASE_URL</code> {% if not url_ok %}<span class="discret">— à ajouter</span>{% endif %}</div>
+  <div>{% if cle_ok %}✅{% else %}❌{% endif %} <code>ANCIENNE_CLE_CHIFFREMENT</code> {% if not cle_ok %}<span class="discret">— à ajouter</span>{% endif %}</div>
+  {% if not url_ok or not cle_ok %}<p class="discret">Après les avoir ajoutées, Scalingo redémarre l'appli : recharge cette page dans une minute.</p>{% endif %}
+</section>
+
+<section class="carte pile">
+  <h2>2. Essai, puis reprise réelle</h2>
+  {% include "noyau/_reprise_etat.html" %}
+  <div class="barre" style="margin:0">
+    <form method="post" action="{% url 'reprise_lancer' %}">{% csrf_token %}<input type="hidden" name="mode" value="essai">
+      <button class="btn principal" type="submit" {% if not url_ok or not cle_ok or etat.statut == "En cours" %}disabled{% endif %}>Faire l'essai (n'enregistre rien)</button></form>
+    <form method="post" action="{% url 'reprise_lancer' %}">{% csrf_token %}<input type="hidden" name="mode" value="reelle">
+      <button class="btn" type="submit" {% if not url_ok or not cle_ok or etat.statut == "En cours" %}disabled{% endif %}>Lancer la reprise réelle</button></form>
+  </div>
+</section>
+{% endblock %}

@@ -156,3 +156,5 @@ label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
   .grille-form { grid-template-columns: minmax(0, 1fr); }
   .bientot { display: none; }
 }
+
+.btn:disabled, .btn[disabled] { opacity: .45; cursor: not-allowed; }

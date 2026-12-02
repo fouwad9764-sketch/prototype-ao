@@ -15,7 +15,10 @@ from django.test import TestCase, override_settings
 from clients.models import Client, DocumentCoffre
 from marches.models import Avis, Dossier, Piece
 from noyau.models import ParametreRepris
-from noyau.reprise import RepriseErreur, reprendre
+import os
+from unittest import mock
+
+from noyau.reprise import RepriseErreur, etat_reprise, reprendre
 
 SCHEMA = [
     "CREATE TABLE clients (id TEXT PRIMARY KEY, nom TEXT, contenu TEXT, cree_le TEXT, maj_le TEXT, maj_par TEXT)",
@@ -76,7 +79,7 @@ def fabriquer_ancienne_base(chemin: Path, cle: str) -> None:
     cnx.close()
 
 
-class Reprise(TestCase):
+class AvecAncienneBase(TestCase):
     def setUp(self):
         self.dossier_tmp = tempfile.TemporaryDirectory()
         self.media = tempfile.TemporaryDirectory()
@@ -89,6 +92,8 @@ class Reprise(TestCase):
         self.dossier_tmp.cleanup()
         self.media.cleanup()
 
+
+class Reprise(AvecAncienneBase):
     def test_reprise_complete(self):
         with override_settings(MEDIA_ROOT=self.media.name):
             bilan = reprendre(self.url, self.cle)
@@ -144,3 +149,33 @@ class Reprise(TestCase):
     def test_mauvaise_cle(self):
         with self.assertRaises(RepriseErreur):
             reprendre(self.url, Fernet.generate_key().decode())
+
+
+@override_settings(VEILLE_SYNCHRONE=True)
+class EcranReprise(AvecAncienneBase):
+    def test_reserve_a_l_administrateur(self):
+        self.client.force_login(get_user_model().objects.create_user("simple", password="x"))
+        self.assertEqual(self.client.get("/reprise/").status_code, 302)
+
+    def test_essai_puis_reprise_depuis_l_ecran(self):
+        self.client.force_login(get_user_model().objects.create_superuser("chef", password="x"))
+        page = self.client.get("/reprise/")
+        self.assertContains(page, "Aucune reprise lancée")
+        self.assertContains(page, "❌")
+        env = {"ANCIENNE_DATABASE_URL": self.url, "ANCIENNE_CLE_CHIFFREMENT": self.cle}
+        with mock.patch.dict(os.environ, env), override_settings(MEDIA_ROOT=self.media.name):
+            self.client.post("/reprise/lancer/", {"mode": "essai"})
+            self.assertEqual(Client.objects.count(), 0)
+            page = self.client.get("/reprise/")
+            self.assertContains(page, "Essai — Terminée")
+            self.assertContains(page, "Clients repris : 1")
+            self.client.post("/reprise/lancer/", {"mode": "reelle"})
+        self.assertEqual(Client.objects.count(), 1)
+        self.assertEqual(etat_reprise()["statut"], "Terminée")
+
+    def test_erreur_affichee(self):
+        self.client.force_login(get_user_model().objects.create_superuser("chef", password="x"))
+        env = {"ANCIENNE_DATABASE_URL": self.url, "ANCIENNE_CLE_CHIFFREMENT": Fernet.generate_key().decode()}
+        with mock.patch.dict(os.environ, env):
+            self.client.post("/reprise/lancer/", {"mode": "essai"})
+        self.assertContains(self.client.get("/reprise/"), "Erreur")

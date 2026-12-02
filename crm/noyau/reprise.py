@@ -12,10 +12,11 @@ import base64
 import json
 import sqlite3
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from cryptography.fernet import Fernet, InvalidToken
+from django.conf import settings
 from django.core.files.base import ContentFile
 from django.db import transaction
 
@@ -301,3 +302,59 @@ def reprendre(url: str, cle: str, *, essai: bool = False) -> Bilan:
     finally:
         ancienne.fermer()
     return bilan
+
+
+# ----- Lancement depuis l'écran « Reprise des données » (sans console, depuis l'iPad) -----
+
+CLE_ETAT = "reprise_etat"
+DUREE_MAX_MINUTES = 30  # au-delà, une reprise « en cours » est considérée comme interrompue (redémarrage du serveur)
+
+
+def etat_reprise() -> dict:
+    from django.utils import timezone
+
+    ligne = ParametreRepris.objects.filter(cle=CLE_ETAT).first()
+    etat = json.loads(ligne.contenu) if ligne else {}
+    if etat.get("statut") == "En cours":
+        if timezone.now() - datetime.fromisoformat(etat["debut"]) > timedelta(minutes=DUREE_MAX_MINUTES):
+            etat.update(statut="Erreur", message="La reprise s'est interrompue (serveur redémarré ?). Relance-la : "
+                                                 "ce qui a déjà été repris ne sera pas recopié.")
+    return etat
+
+
+def _noter(**etat) -> None:
+    ParametreRepris.objects.update_or_create(cle=CLE_ETAT, defaults={"contenu": json.dumps(etat, ensure_ascii=False)})
+
+
+def executer_reprise(essai: bool) -> None:
+    """Fait la reprise avec les variables ANCIENNE_* et enregistre le bilan pour l'écran."""
+    import os
+
+    from django.db import close_old_connections, connection
+    from django.utils import timezone
+
+    close_old_connections()
+    debut = timezone.now().isoformat()
+    _noter(statut="En cours", essai=essai, debut=debut)
+    try:
+        bilan = reprendre(os.getenv("ANCIENNE_DATABASE_URL", ""), os.getenv("ANCIENNE_CLE_CHIFFREMENT", ""),
+                          essai=essai)
+        _noter(statut="Terminée", essai=essai, debut=debut, fin=timezone.now().isoformat(), lignes=bilan.lignes())
+    except RepriseErreur as exc:
+        _noter(statut="Erreur", essai=essai, debut=debut, message=str(exc))
+    except Exception as exc:  # noqa: BLE001 — on affiche l'erreur au lieu de laisser l'écran bloqué
+        _noter(statut="Erreur", essai=essai, debut=debut,
+               message=f"Erreur inattendue ({type(exc).__name__}). Vérifie les deux variables ANCIENNE_… "
+                       f"puis relance. Détail : {str(exc)[:300]}")
+    finally:
+        if not getattr(settings, "VEILLE_SYNCHRONE", False):
+            connection.close()
+
+
+def lancer_reprise(essai: bool) -> None:
+    import threading
+
+    if getattr(settings, "VEILLE_SYNCHRONE", False):
+        executer_reprise(essai)
+        return
+    threading.Thread(target=executer_reprise, args=(essai,), daemon=True).start()

@@ -2,13 +2,20 @@ import calendar
 from datetime import date, timedelta
 
 from django.conf import settings
+import os
+
+from django.contrib import messages
+from django.contrib.auth.decorators import user_passes_test
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 
 from clients.models import Client
 from marches import regles
 from marches.models import Avis, Dossier
 from marches.veille import annoter
+
+from . import reprise as rep
 
 
 def sante(request):
@@ -66,3 +73,31 @@ def tableau_de_bord(request):
         "taux": round(100 * gagnes / (gagnes + perdus)) if (gagnes + perdus) else None,
         "sans_date": Dossier.objects.filter(statut__in=regles.DEPOSE_OU_PLUS, date_depot__isnull=True).count(),
     })
+
+
+# ----- Reprise des données de l'ancienne appli (réservé à l'administrateur) -----
+admin_seulement = user_passes_test(lambda u: u.is_superuser)
+
+
+@admin_seulement
+def reprise(request):
+    etat = rep.etat_reprise()
+    if request.htmx and request.GET.get("partiel"):
+        reponse = render(request, "noyau/_reprise_etat.html", {"etat": etat})
+        if etat.get("statut") != "En cours":
+            reponse["HX-Refresh"] = "true"  # fini : on recharge la page pour réactiver les boutons
+        return reponse
+    return render(request, "noyau/reprise.html", {
+        "etat": etat,
+        "url_ok": bool(os.getenv("ANCIENNE_DATABASE_URL")), "cle_ok": bool(os.getenv("ANCIENNE_CLE_CHIFFREMENT")),
+    })
+
+
+@admin_seulement
+@require_POST
+def reprise_lancer(request):
+    if rep.etat_reprise().get("statut") == "En cours":
+        messages.info(request, "Une reprise est déjà en cours.")
+    else:
+        rep.lancer_reprise(essai=request.POST.get("mode") != "reelle")
+    return redirect("reprise")

@@ -37,6 +37,7 @@ crm/
 | Variable | Rôle |
 |---|---|
 | `PROJECT_DIR=crm` | indique à Scalingo que l'appli est dans le dossier `crm/` |
+| `BUILDPACK_URL` | `https://github.com/Scalingo/python-buildpack` (la nouvelle appli n'a besoin que de Python) |
 | `SECRET_KEY` | clé interne de Django (longue chaîne aléatoire) |
 | `CLE_CHIFFREMENT` | clé qui chiffre notes, contacts et journal. **La perdre = ces textes deviennent illisibles.** |
 | `ADMIN_IDENTIFIANT`, `ADMIN_PASSWORD` | ton compte, créé au premier déploiement |
@@ -77,6 +78,7 @@ Tout se fait sur le site de Scalingo, depuis l'iPad. Région : **osc-fr1 (France
    **Paris (fr-par)**, privé. Garder le nom du bucket et une clé d'accès (Access key + Secret key).
 4. **Variables** : onglet *Environment*, ajouter une par une :
    - `PROJECT_DIR` = `crm`
+   - `BUILDPACK_URL` = `https://github.com/Scalingo/python-buildpack`
    - `SECRET_KEY` = une longue suite de caractères au hasard (au moins 50)
    - `CLE_CHIFFREMENT` = une clé Fernet. **Nouvelle clé, différente de l'ancienne appli.** Je peux
      t'indiquer comment la générer ; ne me l'envoie jamais. **Garde-la dans le coffre de mots de passe :
@@ -100,11 +102,13 @@ côté les analyses et réglages (catalogue, infos devis) pour le lot 3. La rela
 1. Sur la nouvelle appli, ajouter deux variables provisoires :
    - `ANCIENNE_DATABASE_URL` = la valeur de `SCALINGO_POSTGRESQL_URL` de l'appli `sola-pole-ao`
    - `ANCIENNE_CLE_CHIFFREMENT` = la valeur de `CLE_CHIFFREMENT` de l'appli `sola-pole-ao`
-2. Onglet *One-off* (ou console) de la nouvelle appli : d'abord l'essai, qui n'enregistre rien :
-   `python manage.py reprendre_ancienne_base --essai`
-3. Lire le bilan (nombre de clients, dossiers, fichiers, et les avertissements). Si c'est bon :
-   `python manage.py reprendre_ancienne_base`
+2. Dans la nouvelle appli, connecté avec le compte administrateur : lien **« Reprise des données »**
+   en haut à droite. Les deux variables doivent avoir un ✅.
+3. **« Faire l'essai »** : rien n'est enregistré, la page affiche le bilan (clients, dossiers, fichiers,
+   avertissements). Si c'est juste : **« Lancer la reprise réelle »**.
 4. Vérifier quelques clients et dossiers à l'écran, puis **supprimer les deux variables provisoires**.
+
+(Pour qui a un ordinateur : la commande `python manage.py reprendre_ancienne_base --essai` fait la même chose.)
 
 ## Lots suivants
 
