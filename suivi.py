@@ -146,3 +146,19 @@ def texte_rapide(nom_fichier: str, donnees: bytes, pages_max: int = 3) -> str:
         return "\n".join((p.extract_text() or "") for p in lecteur.pages[:pages_max])
     except Exception:
         return ""
+
+
+def fichiers_du_zip(donnees: bytes, taille_max: int = 15 * 1024 * 1024) -> list:
+    """[(nom, contenu)] des fichiers d'une archive ZIP (dossiers et fichiers cachés ignorés)."""
+    import io
+    import os
+    import zipfile
+    sortie = []
+    with zipfile.ZipFile(io.BytesIO(donnees)) as z:
+        for info in z.infolist():
+            nom = os.path.basename(info.filename)
+            if info.is_dir() or not nom or nom.startswith((".", "__MACOSX")) or "__MACOSX" in info.filename:
+                continue
+            if info.file_size <= taille_max:
+                sortie.append((nom, z.read(info)))
+    return sorted(sortie)

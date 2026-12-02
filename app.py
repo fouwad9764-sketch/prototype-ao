@@ -44,7 +44,7 @@ from matrice import (COLONNES_MATRICE, checklist_vers_excel, compter, lignes_che
 from prompts_ao import (EXEMPLE_CLIENT_FICTIF, P1_FICHE_FLASH, P2_GO_NO_GO, P3_EXIGENCES,
                         P3B_CONSOLIDATION, P4_MATRICE, P5_MAIL_CLIENT, P6_DC1_DC2)
 
-VERSION = "v20.1 (02/12/2026)"
+VERSION = "v20.2 (02/12/2026)"
 LOGO = "logo_sola.png"
 
 load_dotenv()
@@ -1117,19 +1117,24 @@ if t_suivi is not None:
                 fichiers_pd = q2.file_uploader("Fichiers", accept_multiple_files=True, key=f"pd_up_{dossier_id}_{n_pd}")
                 if st.button("Ranger les fichiers", icon=":material/move_to_inbox:", disabled=not fichiers_pd):
                     barre_pd = st.progress(0.0, text="Rangement des fichiers…")
-                    for n_f, f in enumerate(fichiers_pd, start=1):
-                        barre_pd.progress(n_f / len(fichiers_pd), text=f"{n_f}/{len(fichiers_pd)} : {f.name}")
-                        donnees_pd = f.getvalue()
-                        piece_pd = suivi.nouvelle_piece_dossier(cat_pd, f.name, QUI)
+                    a_ranger = []  # (nom, contenu) ; un ZIP est ouvert et chaque fichier rangé à part
+                    for f in fichiers_pd:
+                        if f.name.lower().endswith(".zip"):
+                            a_ranger += suivi.fichiers_du_zip(f.getvalue())
+                        else:
+                            a_ranger.append((f.name, f.getvalue()))
+                    for n_f, (nom_pd, donnees_pd) in enumerate(a_ranger, start=1):
+                        barre_pd.progress(n_f / len(a_ranger), text=f"{n_f}/{len(a_ranger)} : {nom_pd}")
+                        piece_pd = suivi.nouvelle_piece_dossier(cat_pd, nom_pd, QUI)
                         if piece_pd["type_coffre"]:
                             # lecture rapide sans OCR : un scan lourd ne doit pas bloquer l'appli
-                            texte_pd = suivi.texte_rapide(f.name, donnees_pd)
+                            texte_pd = suivi.texte_rapide(nom_pd, donnees_pd)
                             d_doc, d_fin = suivi.proposer_dates(piece_pd["type_coffre"], texte_pd)
                             piece_pd.update(date_doc=d_doc.isoformat() if d_doc else "", fin=d_fin.isoformat() if d_fin else "")
                         BASE.ecrire_parametre(f"pdos_{piece_pd['id']}",
-                                              {"nom": f.name, "b64": base64.b64encode(donnees_pd).decode()}, QUI)
+                                              {"nom": nom_pd, "b64": base64.b64encode(donnees_pd).decode()}, QUI)
                         s_d.setdefault("pieces", []).append(piece_pd)
-                    s_d["journal"].append(suivi.evenement("Note interne", f"{len(fichiers_pd)} pièce(s) rangée(s) : {cat_pd}",
+                    s_d["journal"].append(suivi.evenement("Note interne", f"{len(a_ranger)} pièce(s) rangée(s) : {cat_pd}",
                                                           date.today(), QUI))
                     st.session_state.pd_n = n_pd + 1
 
