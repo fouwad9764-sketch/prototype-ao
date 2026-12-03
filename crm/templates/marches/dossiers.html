@@ -3,7 +3,7 @@
 {% block fil %} › Marchés publics › <strong>Dossiers</strong>{% endblock %}
 {% block contenu %}
 <div class="barre">
-  {% include "marches/_onglets.html" %}
+  <h1 style="margin:0">Dossiers</h1>
   <form method="get" class="pousse" style="min-width:260px"><input type="search" name="q" value="{{ q }}" placeholder="Dossier, client, acheteur…" aria-label="Chercher un dossier"></form>
   <a class="btn principal" href="{% url 'marches:dossier_nouveau' %}">+ Nouveau dossier</a>
 </div>

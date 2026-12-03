@@ -224,3 +224,24 @@ label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
 .mail .proposition label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--texte-2); min-width: 0; }
 .mail .proposition select, .mail .proposition input { width: 100%; min-height: 44px; font-size: 16px; box-sizing: border-box; }
 .mail .proposition .boutons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Barre du haut : seulement les pôles, le reste dans leur menu */
+.poles { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.groupe-menu { position: relative; }
+.pole { display: inline-flex; align-items: center; gap: 6px; padding: 11px 14px; border-radius: 10px; border: 0; background: none;
+  font: inherit; font-weight: 500; color: var(--encre); cursor: pointer; white-space: nowrap; min-height: 44px; }
+.pole.actif { background: var(--accent-doux); color: var(--accent); font-weight: 600; }
+.pole.inactif { color: var(--gris); }
+.pole .fleche { font-size: 12px; opacity: .7; transition: transform .15s ease; }
+.pole[aria-expanded="true"] .fleche { transform: rotate(180deg); }
+.groupe-menu.droite { margin-left: auto; }
+.menu-deroulant { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 240px; background: var(--surface);
+  border: 1px solid var(--bord); border-radius: 12px; box-shadow: 0 10px 30px rgba(15, 40, 50, .14); padding: 6px; display: grid; gap: 2px; }
+.droite .menu-deroulant { left: auto; right: 0; }
+.menu-deroulant a, .menu-deroulant button { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px;
+  border-radius: 8px; text-decoration: none; color: var(--encre); background: none; border: 0; font: inherit; text-align: left; width: 100%; cursor: pointer; }
+.menu-deroulant a:hover, .menu-deroulant button:hover, .menu-deroulant a.actif { background: var(--accent-doux); color: var(--accent); }
+.menu-deroulant a.actif { font-weight: 600; }
+.menu-deroulant hr { border: 0; border-top: 1px solid var(--bord); margin: 4px 6px; }
+@media (prefers-reduced-motion: no-preference) { .menu-deroulant:not([hidden]) { animation: menu-ouvre .14s ease-out; } }
+@keyframes menu-ouvre { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

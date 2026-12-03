@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% load sola %}
 {% block titre %}{{ c.nom }}{% endblock %}
-{% block fil %} › <a href="{% url 'clients:liste' %}">Clients</a> › <strong>{{ c.nom }}</strong>{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'clients:liste' %}">Clients</a> › <strong>{{ c.nom }}</strong>{% endblock %}
 {% block contenu %}
 <div class="barre">
   <div><h1>{{ c.nom }}</h1>

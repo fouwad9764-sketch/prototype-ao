@@ -54,7 +54,7 @@ def formulaire(request, pk=None):
         c = form.save()
         messages.success(request, "Fiche client enregistrée.")
         return redirect(c)
-    fil = [("Clients", "clients:liste")] + ([(c.nom, c.get_absolute_url())] if c else [])
+    fil = [("Marchés publics", ""), ("Clients", "clients:liste")] + ([(c.nom, c.get_absolute_url())] if c else [])
     return render(request, "clients/formulaire.html", {"secteurs": secteurs_connus(),
         "form": form, "c": c, "espace": "clients", "fil": fil,
         "titre": f"Modifier « {c.nom} »" if c else "Nouveau client"})

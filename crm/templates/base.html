@@ -10,15 +10,36 @@
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
 {% if user.is_authenticated %}
 <header class="entete">
-  <a class="logo" href="{% url 'tableau_de_bord' %}">SOLA</a>
-  <a class="espace {% if espace == 'accueil' %}actif{% endif %}" href="{% url 'tableau_de_bord' %}">Tableau de bord</a>
-  <a class="espace {% if espace == 'clients' %}actif{% endif %}" href="{% url 'clients:liste' %}">Clients</a>
-  <a class="espace {% if vue %}actif{% endif %}" href="{% url 'marches:veille' %}">Marchés publics</a>
-  <a class="espace {% if espace == 'courrier' %}actif{% endif %}" href="{% url 'courrier:liste' %}">Courrier{% if nb_mails_a_traiter %} <span class="badge-compte">{{ nb_mails_a_traiter }}</span>{% endif %}</a>
-  {% if poles_inactifs %}<span class="bientot">{% for p in poles_inactifs %}{{ p.nom }}{% if not forloop.last %} · {% endif %}{% endfor %}<span class="badge-bientot">bientôt</span></span>{% endif %}
-  <span class="droite"><a class="btn lien petit {% if espace == 'reglages' %}actif{% endif %}" href="{% url 'reglages' %}">Réglages</a>{{ user.prenom }}
-    <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button class="btn lien petit" type="submit">Se déconnecter</button></form>
-  </span>
+  <a class="logo" href="{% url 'tableau_de_bord' %}" title="Tableau de bord">SOLA</a>
+  <nav class="poles" aria-label="Pôles">
+    <div class="groupe-menu">
+      <button type="button" class="pole {% if vue or espace == 'clients' or espace == 'courrier' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
+        Marchés publics{% if nb_mails_a_traiter %} <span class="badge-compte" title="Mails à traiter">{{ nb_mails_a_traiter }}</span>{% endif %} <span class="fleche" aria-hidden="true">▾</span></button>
+      <div class="menu-deroulant" id="menu-mp" hidden>
+        <a class="{% if vue == 'veille' %}actif{% endif %}" href="{% url 'marches:veille' %}">Veille</a>
+        <a class="{% if vue == 'dossiers' %}actif{% endif %}" href="{% url 'marches:dossiers' %}">Dossiers</a>
+        <a class="{% if vue == 'suivi' %}actif{% endif %}" href="{% url 'marches:suivi' %}">Suivi</a>
+        <hr>
+        <a class="{% if espace == 'clients' %}actif{% endif %}" href="{% url 'clients:liste' %}">Clients</a>
+        <a class="{% if espace == 'courrier' %}actif{% endif %}" href="{% url 'courrier:liste' %}">Courrier{% if nb_mails_a_traiter %} <span class="badge-compte">{{ nb_mails_a_traiter }}</span>{% endif %}</a>
+      </div>
+    </div>
+    {% for p in poles_inactifs %}
+    <div class="groupe-menu">
+      <button type="button" class="pole inactif" aria-expanded="false" aria-controls="menu-{{ p.code }}">{{ p.nom }} <span class="fleche" aria-hidden="true">▾</span></button>
+      <div class="menu-deroulant" id="menu-{{ p.code }}" hidden><p class="discret" style="margin:0;padding:10px 12px">Pôle {{ p.nom }} : bientôt.</p></div>
+    </div>
+    {% endfor %}
+  </nav>
+  <div class="groupe-menu droite">
+    <button type="button" class="pole {% if espace == 'reglages' or espace == 'accueil' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-moi">{{ user.prenom }} <span class="fleche" aria-hidden="true">▾</span></button>
+    <div class="menu-deroulant" id="menu-moi" hidden>
+      <a class="{% if espace == 'accueil' %}actif{% endif %}" href="{% url 'tableau_de_bord' %}">Tableau de bord</a>
+      <a class="{% if espace == 'reglages' %}actif{% endif %}" href="{% url 'reglages' %}">Réglages</a>
+      <hr>
+      <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button type="submit">Se déconnecter</button></form>
+    </div>
+  </div>
 </header>
 {% endif %}
 <main class="page">
@@ -31,6 +52,26 @@
   {% block contenu %}{% endblock %}
 </main>
 <script>
+/* Menus des pôles : un seul ouvert à la fois, se ferment en touchant ailleurs. */
+(function () {
+  var boutons = document.querySelectorAll(".entete [aria-controls]");
+  function fermer(sauf) {
+    boutons.forEach(function (b) {
+      if (b === sauf) return;
+      b.setAttribute("aria-expanded", "false");
+      document.getElementById(b.getAttribute("aria-controls")).hidden = true;
+    });
+  }
+  boutons.forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var m = document.getElementById(b.getAttribute("aria-controls"));
+      fermer(b); m.hidden = !m.hidden; b.setAttribute("aria-expanded", String(!m.hidden));
+    });
+  });
+  document.addEventListener("click", function (e) { if (!e.target.closest(".menu-deroulant")) fermer(null); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermer(null); });
+})();
 /* Les chiffres du tableau de bord se remplissent au chargement (sauf « Réduire les animations »). */
 (function () {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

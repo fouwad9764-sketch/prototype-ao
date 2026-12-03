@@ -3,7 +3,7 @@
 {% block fil %} › Marchés publics › <strong>Suivi</strong>{% endblock %}
 {% block contenu %}
 <div class="barre">
-  {% include "marches/_onglets.html" %}
+  <h1 style="margin:0">Suivi</h1>
   <a class="btn pousse" href="{% url 'marches:compte_rendu' %}">Rédiger un compte rendu client</a>
   <a class="btn principal" href="{% url 'marches:suivi_import' %}">Importer un dossier déjà déposé (ZIP)</a>
 </div>

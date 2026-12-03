@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block titre %}Relance {{ c.nom }}{% endblock %}
-{% block fil %} › <a href="{% url 'clients:liste' %}">Clients</a> › <a href="{{ c.get_absolute_url }}">{{ c.nom }}</a> › <strong>Mail de relance</strong>{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'clients:liste' %}">Clients</a> › <a href="{{ c.get_absolute_url }}">{{ c.nom }}</a> › <strong>Mail de relance</strong>{% endblock %}
 {% block contenu %}
 <div class="carte">
   <h1>Mail de relance — brouillon</h1>

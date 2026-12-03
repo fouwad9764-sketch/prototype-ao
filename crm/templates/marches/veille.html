@@ -3,7 +3,7 @@
 {% block fil %} › Marchés publics › <strong>Veille</strong>{% endblock %}
 {% block contenu %}
 <div class="barre">
-  {% include "marches/_onglets.html" %}
+  <h1 style="margin:0">Veille</h1>
   <form method="post" action="{% url 'marches:veille_actualiser' %}" class="pousse" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Consultation en cours…'">{% csrf_token %}
     <button class="btn principal" type="submit">Actualiser BOAMP + TED</button></form>
   <button class="btn" type="button" onclick="var p=document.getElementById('panneau-journal');p.hidden=!p.hidden">Ajouter le journal FMM (PDF)</button>
