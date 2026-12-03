@@ -40,12 +40,12 @@
     <p>1. Range le DCE (règlement, CCTP, CCAP…) dans le dossier.</p>
     {% include "marches/_ajout_piece.html" with categorie="DCE reçu" %}
     <p class="mt">2. Vérifie la fiche du client : {% if d.client %}<a href="{{ d.client.get_absolute_url }}">ouvrir la fiche de {{ d.client.nom }}</a> (documents : {{ d.client.statut_coffre }}){% else %}rattache d'abord un client.{% endif %}</p>
-    <p class="mt">3. Décide go ou no-go. <span class="discret">La décision reste la tienne : l'aide à l'analyse par l'IA arrive au lot 3.</span></p>
+    <p class="mt">3. Décide go ou no-go{% if not avis %} :{% else %} avec l'aide de l'IA ci-dessous.{% endif %}</p>
     {% if d.statut == 'En analyse' %}
-    <div class="barre">
+    {% if not avis %}<div class="barre">
       <form method="post" action="{% url 'marches:dossier_statut' d.pk %}">{% csrf_token %}<input type="hidden" name="statut" value="Go"><button class="btn principal" type="submit">Go</button></form>
       <form method="post" action="{% url 'marches:dossier_statut' d.pk %}">{% csrf_token %}<input type="hidden" name="statut" value="No-go"><button class="btn" type="submit">No-go</button></form>
-    </div>
+    </div>{% endif %}
     {% else %}
     <p><span class="etiquette {{ d.statut|classe }}">Décision : {% if d.statut == 'No-go' %}No-go{% else %}Go{% endif %}</span> <a class="btn" href="?phase=Rédiger">Passer à Rédiger →</a></p>
     {% endif %}
@@ -58,7 +58,8 @@
     <h2>Déposer</h2>
     <h3 style="font-size:16px;margin:4px 0">Check-list des exigences</h3>
     {% if exigences %}
-      <p class="discret">Créée au passage en « Go ». Liste de base [À VALIDER] : à compléter avec le règlement de consultation.</p>
+      <p class="discret">Créée au passage en « Go »{% if exigences_rc %} à partir des exigences du RC lues par l'IA{% endif %}. [À VALIDER] : relis-la avec le règlement de consultation.</p>
+      {% if exigences_rc and d.a_travailler %}<form method="post" action="{% url 'marches:analyse_checklist' d.pk %}">{% csrf_token %}<button class="btn petit" type="submit">Reprendre les exigences du RC lues par l'IA</button></form>{% endif %}
       <div class="pile" style="gap:6px">{% for e in exigences %}{% include "marches/_exigence.html" %}{% endfor %}</div>
     {% else %}
       <p class="discret">Elle se crée toute seule quand le dossier passe en « Go ».</p>
@@ -87,4 +88,5 @@
     {% if d.notes %}<h2 class="mt">Notes</h2><p style="white-space:pre-line">{{ d.notes }}</p>{% endif %}
   </aside>
 </div>
+{% if phase == "Analyser" %}<div class="mt">{% include "marches/_analyse.html" %}</div>{% endif %}
 {% endblock %}

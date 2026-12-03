@@ -206,3 +206,55 @@ class LectureJournal(models.Model):
     @property
     def finie(self) -> bool:
         return self.statut in (self.TERMINEE, self.ERREUR)
+
+
+class AnalyseDCE(models.Model):
+    """Lecture du DCE d'un dossier par l'IA (fiche flash, exigences, avis go/no-go), faite en arrière-plan."""
+
+    EN_ATTENTE, EN_COURS, TERMINEE, ERREUR = "En attente", "En cours", "Terminée", "Erreur"
+
+    dossier = models.OneToOneField(Dossier, on_delete=models.CASCADE, related_name="analyse")
+    statut = models.CharField(max_length=20, default=EN_ATTENTE)
+    avancement = models.CharField(max_length=120, blank=True)
+    message = models.TextField(blank=True)
+    fiche = TexteChiffre(blank=True, help_text="Fiche flash et caractéristiques, en JSON.")
+    exigences = TexteChiffre(blank=True, help_text="Exigences du RC, en JSON.")
+    avis = TexteChiffre(blank=True, help_text="Aide au go/no-go, en JSON.")
+    pieces_lues = models.TextField(blank=True)
+    nb_caracteres = models.PositiveIntegerField(default=0)
+    lancee_le = models.DateTimeField(null=True, blank=True)
+    maj_le = models.DateTimeField(auto_now=True)
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+
+    class Meta:
+        verbose_name = "analyse du DCE"
+
+    @staticmethod
+    def _json(texte, vide):
+        import json
+        try:
+            return json.loads(texte) if texte else vide
+        except ValueError:
+            return vide
+
+    @property
+    def fiche_data(self) -> dict:
+        return self._json(self.fiche, {})
+
+    @property
+    def exigences_data(self) -> list:
+        return self._json(self.exigences, [])
+
+    @property
+    def avis_data(self) -> dict:
+        return self._json(self.avis, {})
+
+    @property
+    def finie(self) -> bool:
+        return self.statut in (self.TERMINEE, self.ERREUR)
+
+    @property
+    def bloquee(self) -> bool:
+        """Lecture interrompue (redémarrage du serveur) : plus de nouvelles depuis 15 minutes."""
+        from django.utils import timezone
+        return not self.finie and self.maj_le and (timezone.now() - self.maj_le).total_seconds() > 900

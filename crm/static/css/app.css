@@ -245,3 +245,20 @@ label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
 .menu-deroulant hr { border: 0; border-top: 1px solid var(--bord); margin: 4px 6px; }
 @media (prefers-reduced-motion: no-preference) { .menu-deroulant:not([hidden]) { animation: menu-ouvre .14s ease-out; } }
 @keyframes menu-ouvre { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* Analyse du DCE */
+.fiche-flash { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.fiche-flash .rubrique { background: var(--neutre-doux); border-radius: 10px; padding: 10px 12px; min-width: 0; display: grid; gap: 2px; }
+.fiche-flash .rubrique.a-verifier { background: var(--alerte-doux); }
+.fiche-flash .libelle { font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texte-2); }
+.fiche-flash .valeur { overflow-wrap: anywhere; }
+.fiche-flash .source { font-size: 12px; color: var(--gris); }
+.fiche-flash .alerte-ia { font-size: 13px; color: var(--alerte); font-weight: 600; }
+.point { padding: 8px 10px 8px 34px; border-radius: 10px; position: relative; background: var(--neutre-doux); overflow-wrap: anywhere; }
+.point::before { position: absolute; left: 10px; top: 8px; font-weight: 700; }
+.point.plus { background: var(--ok-doux); } .point.plus::before { content: "+"; color: var(--ok); }
+.point.moins { background: var(--alerte-doux); } .point.moins::before { content: "!"; color: var(--alerte); }
+.point.bloquant { background: var(--danger-doux); } .point.bloquant::before { content: "✕"; color: var(--danger); }
+.sablier { display: inline-block; width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+@media (prefers-reduced-motion: no-preference) { .sablier { animation: tourne .8s linear infinite; } }
+@keyframes tourne { to { transform: rotate(360deg); } }

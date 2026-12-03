@@ -8,7 +8,7 @@ ouvert à l'écran : un dossier importé comme « Déposé » est donc complet p
 import re
 import unicodedata
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 # ---------- Statuts ----------
 A_TRAVAILLER = ("En analyse", "Go", "En préparation")
@@ -257,3 +257,68 @@ EXIGENCES_DE_BASE = [
     "Pièces signées électroniquement si exigé",
     "Respect du format et de la taille des fichiers de la plateforme",
 ]
+
+
+# ---------- Temps de travail estimé (mêmes règles que l'ancienne appli, sans IA) ----------
+NATURES = ["Travaux", "Fournitures", "Services", "Prestations intellectuelles", "Mixte"]
+MEMOIRE_PAR_NATURE = {"Travaux": 10, "Fournitures": 6, "Services": 8, "Prestations intellectuelles": 14, "Mixte": 12}
+PRIX_PAR_TYPE = {"DPGF": 4, "BPU/DQE": 3, "Forfait (acte d'engagement seul)": 1, "Mixte": 4}
+SEUILS_NIVEAU = ((15, "Simple"), (30, "Moyen"))  # au-delà : Complexe
+
+
+def _oui(valeur) -> bool:
+    return str(valeur or "").strip().lower() == "oui"
+
+
+def estimer_charge(carac: dict, nb_lots_vises: int = 1, nb_caracteres: int = 0, client_nouveau: bool = False) -> dict:
+    """Heures de travail par poste, avec l'explication de chaque calcul. Renvoie {postes, total, niveau}."""
+    nature = carac.get("nature") if carac.get("nature") in NATURES else "Services"
+    lots = max(1, int(nb_lots_vises or 1))
+    postes = []
+    lecture = max(2.0, round(nb_caracteres / 100_000, 1)) if nb_caracteres else 3.0
+    postes.append(("Lecture et analyse du DCE", lecture, "2 h minimum, 1 h par tranche de 100 000 caractères"))
+    postes.append(("Go / no-go avec le client", 1.0, "fiche flash, exigences, décision avec le client"))
+    if client_nouveau:
+        postes.append(("Constitution du dossier client", 3.0, "premier dossier : collecte des pièces et références"))
+    postes.append(("Candidature (DC1, DC2, attestations)", 2.0, "DC1, DC2 ou DUME, attestations, pouvoirs"))
+    if carac.get("memoire_technique") != "non":
+        base = MEMOIRE_PAR_NATURE[nature]
+        poids = carac.get("poids_technique")
+        explication = f"référence {nature.lower()} : {base} h"
+        if isinstance(poids, (int, float)) and poids >= 50:
+            base *= 1.5
+            explication += f", × 1,5 car la valeur technique pèse {int(poids)} %"
+        if lots > 1:
+            base += base * 0.4 * (lots - 1)
+            explication += f", + 40 % par lot supplémentaire ({lots} lots)"
+        postes.append(("Mémoire technique", round(base, 1), explication))
+    prix = PRIX_PAR_TYPE.get(carac.get("type_prix"), 2)
+    if lots > 1:
+        prix += prix * 0.5 * (lots - 1)
+    postes.append(("Offre financière", round(prix, 1), (carac.get("type_prix") or "type de prix non trouvé")
+                   + (", + 50 % par lot supplémentaire" if lots > 1 else "")))
+    if _oui(carac.get("visite_obligatoire")):
+        postes.append(("Visite obligatoire", 3.0, "déplacement, visite et compte rendu"))
+    if _oui(carac.get("echantillons")):
+        postes.append(("Échantillons", 2.0, "préparation et remise des échantillons"))
+    if carac.get("variantes") == "exigées":
+        postes.append(("Variante exigée", 3.0, "solution variante à rédiger et chiffrer"))
+    if str(carac.get("forme", "")).startswith("Accord-cadre à marchés subséquents"):
+        postes.append(("Accord-cadre à marchés subséquents", 1.0, "préparation des remises en concurrence"))
+    postes.append(("Relecture, validation client, signature", 2.0, "relecture croisée et signature électronique"))
+    postes.append(("Contrôles et dépôt", 1.0, "dépôt, accusé de réception, archivage"))
+    total = round(sum(h for _, h, _ in postes), 1)
+    niveau = next((nom for seuil, nom in SEUILS_NIVEAU if total < seuil), "Complexe")
+    return {"postes": postes, "total": total, "niveau": niveau}
+
+
+def jours_ouvres(jusqu_au: date | None, aujourd_hui: date | None = None) -> int | None:
+    """Jours ouvrés (lundi-vendredi) entre demain et la date donnée, incluse."""
+    if jusqu_au is None:
+        return None
+    courant, jours = aujourd_hui or date.today(), 0
+    while courant < jusqu_au:
+        courant += timedelta(days=1)
+        if courant.weekday() < 5:
+            jours += 1
+    return jours

@@ -14,7 +14,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import regles, services, veille_import
+from . import dce, regles, services, veille_import
 from .forms import AvisForm, DossierForm, EvenementForm, ImportForm, JournalForm, PieceForm, StatutForm
 from .models import Avis, Dossier, Exigence, LectureJournal, Piece
 from .veille import annoter
@@ -152,7 +152,7 @@ def dossier(request, pk):
     if phase not in regles.PHASES:
         phase = d.phase()
     pieces = list(d.pieces.all())
-    return render(request, "marches/dossier.html", {
+    return render(request, "marches/dossier.html", {**contexte_analyse(request, d),
         "d": d, "pastilles": pastilles, "phase": phase, "phases": regles.PHASES,
         "phase_courante": d.phase(), "pastilles_phase": [p for p in pastilles if p.phase == phase],
         "phases_faites": {ph for ph in regles.PHASES if all(p.faite for p in pastilles if p.phase == ph)},
@@ -160,6 +160,48 @@ def dossier(request, pk):
         "statut_form": StatutForm(initial={"statut": d.statut, "date_depot": d.date_depot}),
         "piece_form": PieceForm(initial={"categorie": "DCE reçu" if phase == "Analyser" else "Pièces déposées"}),
         "vue": "dossiers" if d.a_travailler else "suivi"})
+
+
+def contexte_analyse(request, d) -> dict:
+    a = getattr(d, "analyse", None) if hasattr(d, "analyse") else None
+    try:
+        lots = max(1, int(request.GET.get("lots", 1)))
+    except ValueError:
+        lots = 1
+    ctx = {"analyse": a, "nb_dce": d.pieces.filter(categorie="DCE reçu").count()}
+    if a and a.statut == a.TERMINEE:
+        ctx.update(fiche=a.fiche_data, avis=a.avis_data,
+                   exigences_rc=dce.chez_le_client(a.exigences_data, d.client),
+                   charge=dce.tableau_charge(d, a, lots))
+    return ctx
+
+
+@require_POST
+def analyse_lancer(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    if not d.pieces.filter(categorie="DCE reçu").exists():
+        messages.error(request, "Range d'abord les pièces du DCE dans le dossier.")
+    else:
+        dce.lancer(d, request.user)
+        messages.success(request, "Lecture du DCE lancée en arrière-plan (2 à 5 minutes). Tu peux continuer à travailler.")
+    return redirect(f"{d.get_absolute_url()}?phase=Analyser")
+
+
+def analyse_etat(request, pk):
+    d = get_object_or_404(Dossier.objects.select_related("client"), pk=pk)
+    return render(request, "marches/_analyse.html", {"d": d, **contexte_analyse(request, d)})
+
+
+@require_POST
+def analyse_checklist(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    ajoutees, retirees = dce.mettre_dans_checklist(d)
+    if ajoutees:
+        messages.success(request, f"{ajoutees} exigence(s) du RC dans la check-list"
+                                  + (f" (les {retirees} lignes générales sont remplacées)." if retirees else "."))
+    else:
+        messages.info(request, "La check-list contient déjà ces exigences.")
+    return redirect(f"{d.get_absolute_url()}?phase=Déposer")
 
 
 def dossier_modifier(request, pk):

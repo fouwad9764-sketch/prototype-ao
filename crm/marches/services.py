@@ -86,6 +86,10 @@ def creer_checklist(dossier: Dossier) -> int:
     """Crée la check-list de base si le dossier n'en a pas encore. Renvoie le nombre de lignes créées."""
     if dossier.exigences.exists():
         return 0
+    from .dce import mettre_dans_checklist
+    ajoutees, _ = mettre_dans_checklist(dossier)  # exigences du RC lues par l'IA, si le DCE a été lu
+    if ajoutees:
+        return ajoutees
     Exigence.objects.bulk_create([Exigence(dossier=dossier, libelle=l, ordre=i)
                                   for i, l in enumerate(regles.EXIGENCES_DE_BASE)])
     return len(regles.EXIGENCES_DE_BASE)
