@@ -9,8 +9,7 @@
     <div class="ligne-journee fond-alerte">
       <span class="nombre">{{ echeances|length }}</span>
       <div class="corps"><strong>Échéances à moins de 10 jours</strong>
-        <div class="detail">{% for d in echeances|slice:":4" %}<a href="{{ d.get_absolute_url }}">{{ d.nom }}</a> ({{ d.date_limite|jours }}){% if not forloop.last %} · {% endif %}{% empty %}Aucune{% endfor %}</div></div>
-      <a class="btn lien" href="{% url 'marches:dossiers' %}">Voir</a>
+        <div class="detail pile" style="gap:4px">{% for e in echeances %}<div{% if e.retard %} style="color:var(--danger);font-weight:600"{% endif %}><a href="{{ e.url }}">{{ e.quoi }}</a> — {{ e.dossier.nom }}{% if e.dossier.client %} ({{ e.dossier.client.nom }}){% endif %} · {% if e.retard %}en retard depuis le {{ e.date|date:"j F" }}{% else %}{{ e.date|jours }}{% endif %}</div>{% empty %}Aucune{% endfor %}</div></div>
     </div>
     <div class="ligne-journee fond-accent">
       <span class="nombre">{{ avis_prioritaires|length }}</span>
@@ -26,8 +25,8 @@
     </div>
     <div class="ligne-journee">
       <span class="nombre">{{ relances|length }}</span>
-      <div class="corps"><strong>Relances à faire</strong>
-        <div class="detail">{% for d in relances|slice:":4" %}<a href="{% url 'marches:suivi_dossier' d.pk %}">{{ d.nom }}</a> : {{ d.prochaine_action|default:"résultat attendu" }}{% if not forloop.last %} · {% endif %}{% empty %}Aucune{% endfor %}</div></div>
+      <div class="corps"><strong>Résultats à relancer</strong>
+        <div class="detail">{% for d in relances|slice:":4" %}<a href="{% url 'marches:suivi_dossier' d.pk %}">{{ d.nom }}</a> : résultat attendu{% if not forloop.last %} · {% endif %}{% empty %}Aucune{% endfor %}</div></div>
       <a class="btn lien" href="{% url 'marches:suivi' %}">Voir</a>
     </div>
   </section>

@@ -15,7 +15,7 @@
   <a class="espace {% if espace == 'clients' %}actif{% endif %}" href="{% url 'clients:liste' %}">Clients</a>
   <a class="espace {% if vue %}actif{% endif %}" href="{% url 'marches:veille' %}">Marchés publics</a>
   {% if poles_inactifs %}<span class="bientot">{% for p in poles_inactifs %}{{ p.nom }}{% if not forloop.last %} · {% endif %}{% endfor %}<span class="badge-bientot">bientôt</span></span>{% endif %}
-  <span class="droite">{% if user.is_superuser %}<a class="btn lien petit" href="{% url 'reprise' %}">Reprise des données</a>{% endif %}{{ user.prenom }}
+  <span class="droite"><a class="btn lien petit {% if espace == 'reglages' %}actif{% endif %}" href="{% url 'reglages' %}">Réglages</a>{{ user.prenom }}
     <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button class="btn lien petit" type="submit">Se déconnecter</button></form>
   </span>
 </header>

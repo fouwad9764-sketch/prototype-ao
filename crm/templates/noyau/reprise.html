@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block titre %}Reprise des données{% endblock %}
-{% block fil %} › <strong>Reprise des données</strong>{% endblock %}
+{% block fil %} › <a href="{% url 'reglages' %}">Réglages</a> › <strong>Reprise des données</strong>{% endblock %}
 {% block contenu %}
 <h1>Reprise des données de l'ancienne appli</h1>
 <p class="discret" style="max-width:65ch">Recopie clients, coffre, dossiers, suivi, pièces et avis de veille depuis l'ancienne appli.

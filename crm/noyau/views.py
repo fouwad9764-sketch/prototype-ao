@@ -5,7 +5,8 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test
 from django.http import FileResponse, Http404, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from clients.models import Client
@@ -38,22 +39,38 @@ def nb_mois(debut: date, fin: date) -> int:
     return max(1, (fin.year - debut.year) * 12 + fin.month - debut.month + 1)
 
 
+FERMES = ("Perdu", "No-go", "Abandonné")  # plus aucune action à suivre
+
+
+def echeances_a_venir(aujourd_hui: date) -> list[dict]:
+    """Tout ce qui tombe dans les 10 jours (ou est en retard) : dates limites de dépôt des dossiers en cours
+    ET prochaines actions prévues, y compris sur un dossier gagné (attestations à envoyer, notification…)."""
+    horizon = aujourd_hui + timedelta(days=settings.DELAI_MIN_JOURS)
+    lignes = []
+    for d in Dossier.objects.filter(statut__in=regles.A_TRAVAILLER, date_limite__gte=aujourd_hui,
+                                    date_limite__lte=horizon).select_related("client"):
+        lignes.append({"date": d.date_limite, "quoi": "Dépôt du dossier", "dossier": d, "url": d.get_absolute_url()})
+    for d in Dossier.objects.filter(echeance_action__isnull=False, echeance_action__lte=horizon) \
+            .exclude(statut__in=FERMES).select_related("client"):
+        lignes.append({"date": d.echeance_action, "quoi": d.prochaine_action or "Action prévue", "dossier": d,
+                       "url": reverse("marches:suivi_dossier", args=[d.pk])})
+    for l in lignes:
+        l["retard"] = l["date"] < aujourd_hui
+    return sorted(lignes, key=lambda l: l["date"])
+
+
 def tableau_de_bord(request):
     aujourd_hui = date.today()
 
     # ----- Ma journée -----
-    echeances = Dossier.objects.filter(statut__in=regles.A_TRAVAILLER, date_limite__gte=aujourd_hui,
-                                       date_limite__lte=aujourd_hui + timedelta(days=settings.DELAI_MIN_JOURS)) \
-        .select_related("client")
+    echeances = echeances_a_venir(aujourd_hui)
     avis_prioritaires = [a for a in annoter(Avis.objects.filter(statut__in=[Avis.NOUVEAU, Avis.RETENU]))
                          if a.prioritaire]
     alertes = [(c, d) for c in Client.objects.prefetch_related("documents") for d in c.alertes_documents()]
     alertes.sort(key=lambda x: x[1].date_fin)
-    relances = list(Dossier.objects.filter(echeance_action__isnull=False,
-                                           echeance_action__lte=aujourd_hui + timedelta(days=3))
-                    .exclude(statut__in=regles.TERMINES).select_related("client"))
-    relances += [d for d in Dossier.objects.filter(statut="Déposé", date_depot__lte=aujourd_hui - timedelta(days=30))
-                 .select_related("client") if d not in relances]
+    # Résultat jamais reçu : déposé depuis plus de 30 jours, sans prochaine action prévue
+    relances = list(Dossier.objects.filter(statut="Déposé", date_depot__lte=aujourd_hui - timedelta(days=30),
+                                           echeance_action__isnull=True).select_related("client"))
 
     # ----- Pilotage -----
     debut, fin = _periode(request)
@@ -110,3 +127,64 @@ def fichier(request, nom):
     except FileNotFoundError as exc:
         raise Http404 from exc
     return FileResponse(f, filename=nom.rsplit("/", 1)[-1])
+
+
+# ----- Réglages : mon compte (tout le monde) et comptes de l'équipe (administrateur) -----
+def reglages(request):
+    from django.contrib.auth import get_user_model, update_session_auth_hash
+    from django.contrib.auth.forms import PasswordChangeForm
+
+    form_mdp = PasswordChangeForm(request.user, request.POST or None)
+    for f, label in (("old_password", "Mot de passe actuel"), ("new_password1", "Nouveau mot de passe"),
+                     ("new_password2", "Nouveau mot de passe (encore une fois)")):
+        form_mdp.fields[f].label = label
+    form_mdp.fields["new_password1"].help_text = "Au moins 8 caractères, pas seulement des chiffres, pas un mot courant."
+    if request.method == "POST" and form_mdp.is_valid():
+        update_session_auth_hash(request, form_mdp.save())
+        messages.success(request, "Ton mot de passe est changé.")
+        return redirect("reglages")
+    comptes = get_user_model().objects.order_by("-is_active", "first_name", "username") if request.user.is_superuser else []
+    return render(request, "noyau/reglages.html", {"form_mdp": form_mdp, "comptes": comptes, "espace": "reglages"})
+
+
+@admin_seulement
+def compte_nouveau(request):
+    from .forms import NouveauCompteForm
+
+    form = NouveauCompteForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        u = form.save()
+        messages.success(request, f"Compte de {u.prenom} créé. Donne-lui son identifiant « {u.username} » et son "
+                                  "mot de passe provisoire en face à face ou par téléphone (jamais par mail).")
+        return redirect("reglages")
+    return render(request, "noyau/compte_form.html", {"form": form, "titre": "Nouveau compte"})
+
+
+@admin_seulement
+def compte_mot_de_passe(request, pk):
+    from django.contrib.auth import get_user_model
+
+    from .forms import NouveauMotDePasseForm
+
+    u = get_object_or_404(get_user_model(), pk=pk)
+    form = NouveauMotDePasseForm(u, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Nouveau mot de passe provisoire enregistré pour {u.prenom}.")
+        return redirect("reglages")
+    return render(request, "noyau/compte_form.html", {"form": form, "titre": f"Nouveau mot de passe pour {u.prenom}"})
+
+
+@admin_seulement
+@require_POST
+def compte_activer(request, pk):
+    from django.contrib.auth import get_user_model
+
+    u = get_object_or_404(get_user_model(), pk=pk)
+    if u == request.user:
+        messages.error(request, "Tu ne peux pas désactiver ton propre compte.")
+    else:
+        u.is_active = not u.is_active
+        u.save(update_fields=["is_active"])
+        messages.success(request, f"Compte de {u.prenom} {'réactivé' if u.is_active else 'désactivé : il ne peut plus se connecter'}.")
+    return redirect("reglages")

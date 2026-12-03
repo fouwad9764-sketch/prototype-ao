@@ -223,3 +223,57 @@ class RemplacementDeLAncienneAppli(TestCase):
             call_command("creer_admin", stdout=sortie)
         self.assertIn("mot de passe faible", sortie.getvalue())
         self.assertTrue(get_user_model().objects.get(username="fouwad").check_password("1234"))
+
+
+class Reglages(TestCase):
+    def setUp(self):
+        self.chef = get_user_model().objects.create_superuser("fouwad", password="Mot-de-passe-1", first_name="Fouwad")
+
+    def test_creer_un_compte_puis_le_desactiver(self):
+        self.client.force_login(self.chef)
+        rep = self.client.post("/reglages/comptes/nouveau/", {
+            "first_name": "Ziyadi", "last_name": "", "username": "ziyadi", "email": "",
+            "password1": "Provisoire-2026", "password2": "Provisoire-2026"})
+        self.assertRedirects(rep, "/reglages/")
+        z = get_user_model().objects.get(username="ziyadi")
+        self.assertFalse(z.is_superuser)
+        self.assertTrue(z.check_password("Provisoire-2026"))
+        self.assertContains(self.client.get("/reglages/"), "ziyadi")
+        self.client.post(f"/reglages/comptes/{z.pk}/activer/")
+        z.refresh_from_db()
+        self.assertFalse(z.is_active)
+        self.client.post(f"/reglages/comptes/{self.chef.pk}/activer/")  # pas soi-même
+        self.chef.refresh_from_db()
+        self.assertTrue(self.chef.is_active)
+
+    def test_un_utilisateur_change_son_mot_de_passe_mais_ne_cree_pas_de_compte(self):
+        u = get_user_model().objects.create_user("ziyadi", password="Provisoire-2026")
+        self.client.force_login(u)
+        page = self.client.get("/reglages/")
+        self.assertNotContains(page, "Créer un compte")
+        self.assertEqual(self.client.get("/reglages/comptes/nouveau/").status_code, 302)
+        rep = self.client.post("/reglages/", {"old_password": "Provisoire-2026", "new_password1": "Mon-Nouveau-77",
+                                              "new_password2": "Mon-Nouveau-77"})
+        self.assertRedirects(rep, "/reglages/")
+        u.refresh_from_db()
+        self.assertTrue(u.check_password("Mon-Nouveau-77"))
+
+
+class EcheancesDuTableauDeBord(TestCase):
+    def test_action_d_un_dossier_gagne_et_action_en_retard_affichees(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from marches.models import Dossier
+        aujourd_hui = timezone.localdate()
+        Dossier.objects.create(nom="Voirie lot 2", statut="Gagné", prochaine_action="Envoyer les attestations d'assurance",
+                               echeance_action=aujourd_hui + timedelta(days=6))
+        Dossier.objects.create(nom="École", statut="Déposé", prochaine_action="Répondre à la demande de complément",
+                               echeance_action=aujourd_hui - timedelta(days=1))
+        Dossier.objects.create(nom="Perdu", statut="Perdu", prochaine_action="Rien", echeance_action=aujourd_hui)
+        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        page = self.client.get("/")
+        self.assertContains(page, "Envoyer les attestations d&#x27;assurance")
+        self.assertContains(page, "en retard depuis le")
+        self.assertNotContains(page, "Rien</a>")
