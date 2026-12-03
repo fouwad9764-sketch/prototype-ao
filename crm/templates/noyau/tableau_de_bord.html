@@ -16,7 +16,7 @@
       <span class="nombre">{{ avis_prioritaires|length }}</span>
       <div class="corps"><strong>Avis prioritaires</strong>
         <div class="detail">{% for a in avis_prioritaires|slice:":3" %}{{ a.avis.titre|truncatechars:50 }}{% if not forloop.last %} · {% endif %}{% empty %}Client prêt · plus de 10 jours{% endfor %}</div></div>
-      <a class="btn lien" href="{% url 'marches:veille' %}?prioritaires=1">Voir</a>
+      <a class="btn lien" href="{% url 'marches:veille' %}?applique=1&amp;delai=10&amp;prio=1">Voir</a>
     </div>
     <div class="ligne-journee fond-danger">
       <span class="nombre">{{ alertes|length }}</span>

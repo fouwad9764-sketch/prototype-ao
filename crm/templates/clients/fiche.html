@@ -4,7 +4,7 @@
 {% block contenu %}
 <div class="barre">
   <div><h1>{{ c.nom }}</h1>
-    <div class="discret">{% if c.forme %}{{ c.forme }} · {% endif %}{{ c.activite|default:"Activité [À COMPLÉTER]" }}{% if c.mots_cles %} · Mots-clés veille : {{ c.mots_cles }}{% endif %}</div></div>
+    <div class="discret">{% if c.secteur %}Secteur : {{ c.secteur }} · {% endif %}{% if c.forme %}{{ c.forme }} · {% endif %}{{ c.activite|default:"Activité [À COMPLÉTER]" }}{% if c.mots_cles %} · Mots-clés veille : {{ c.mots_cles }}{% endif %}</div></div>
   <a class="btn pousse" href="{% url 'marches:dossier_nouveau' %}?client={{ c.pk }}">+ Dossier pour ce client</a>
   <a class="btn" href="{% url 'clients:modifier' c.pk %}">Modifier la fiche</a>
 </div>

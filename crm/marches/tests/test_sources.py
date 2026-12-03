@@ -150,3 +150,16 @@ class NettoyageAvisRepris(TestCase):
         self.assertFalse(Avis.objects.filter(pk=ted.pk).exists())
         self.assertEqual(list(boamp.clients_rapproches.all()), [c])
         self.assertEqual(Avis.objects.get(pk=autre.pk).titre, "Bureaux")
+
+
+class TypeDepuisLesSources(TestCase):
+    def test_boamp_donne_le_type(self):
+        donnees = json.loads((Path(__file__).parent / "donnees" / "boamp_extrait.json").read_text())
+        lignes = donnees["results"] if isinstance(donnees, dict) else donnees
+        a = boamp.vers_avis(lignes[0])
+        self.assertEqual(a.type_marche, "Services")
+
+    def test_ted_donne_le_type(self):
+        a = ted.vers_avis({"publication-number": "1-2026", "notice-title": {"fra": "France – Services – Nettoyage"},
+                           "contract-nature": ["services", "services"]})
+        self.assertEqual(a.type_marche, "Services")

@@ -23,14 +23,40 @@
   <a class="puce-filtre {% if filtre == 'jour' %}actif{% endif %}" href="?filtre=jour">Du jour · {{ compteurs.jour }}</a>
   <a class="puce-filtre {% if filtre == 'retenus' %}actif{% endif %}" href="?filtre=retenus">Retenus · {{ compteurs.retenus }}</a>
   <a class="puce-filtre {% if filtre == 'ecartes' %}actif{% endif %}" href="?filtre=ecartes">Écartés · {{ compteurs.ecartes }}</a>
-  <a class="puce-filtre {% if prioritaires %}actif{% endif %}" href="?filtre={{ filtre }}{% if not prioritaires %}&prioritaires=1{% endif %}">Prioritaires seulement</a>
   <span class="pousse discret">BOAMP et TED sont aussi consultés chaque matin automatiquement.</span>
 </div>
+<form method="get" class="carte filtres" aria-label="Filtres">
+  <input type="hidden" name="filtre" value="{{ filtre }}"><input type="hidden" name="applique" value="1">
+  <label for="f-delai">Temps restant
+    <select id="f-delai" name="delai" onchange="this.form.submit()">{% for v, t in delais %}<option value="{{ v }}" {% if filtres.delai == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label for="f-type">Type de marché
+    <select id="f-type" name="type" onchange="this.form.submit()"><option value="">Tous</option>{% for t in types %}<option {% if filtres.type == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label for="f-client">Client
+    <select id="f-client" name="client" onchange="this.form.submit()">
+      <option value="">Tous les avis</option>
+      <option value="avec" {% if filtres.client == "avec" %}selected{% endif %}>Avec un client rapproché</option>
+      <option value="sans" {% if filtres.client == "sans" %}selected{% endif %}>Sans client rapproché</option>
+      {% for c in clients %}<option value="{{ c.pk }}" {% if filtres.client == c.pk|stringformat:"d" %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}
+    </select></label>
+  <label for="f-secteur">Secteur du client
+    <select id="f-secteur" name="secteur" onchange="this.form.submit()"><option value="">Tous</option>{% for s in secteurs %}<option {% if filtres.secteur == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label for="f-source">Source
+    <select id="f-source" name="source" onchange="this.form.submit()"><option value="">Toutes</option>{% for v, t in sources %}<option value="{{ v }}" {% if filtres.source == v %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></label>
+  <label for="f-mot">Mot dans l'annonce
+    <input type="search" id="f-mot" name="mot" value="{{ filtres.mot }}" placeholder="ex. voirie, Mamoudzou" enterkeyhint="search" onchange="this.form.submit()"></label>
+  <div class="ligne-fin">
+    <span class="discret">{{ annotes|length }} avis affiché{{ annotes|length|pluralize }}{% if masques %} · {{ masques }} masqué{{ masques|pluralize }} par les filtres{% endif %}{% if not secteurs %} · ajoute un secteur dans les fiches clients pour filtrer par secteur{% endif %}</span>
+    <span class="barre" style="margin:0">
+      <label class="case" for="f-prio"><input type="checkbox" id="f-prio" name="prio" value="1" {% if filtres.prio %}checked{% endif %} onchange="this.form.submit()"> Prioritaires seulement</label>
+      {% if filtres_actifs %}<a class="btn lien" href="?filtre={{ filtre }}&raz=1">Tout effacer</a>{% endif %}
+    </span>
+  </div>
+</form>
 <div class="pile">
 {% for a in annotes %}
   {% include "marches/_avis.html" %}
 {% empty %}
-  <div class="carte vide">Aucun avis ici.</div>
+  <div class="carte vide">Aucun avis ici{% if filtres_actifs %} avec ces filtres. <a href="?filtre={{ filtre }}&raz=1">Tout effacer</a> pour tout revoir{% endif %}.</div>
 {% endfor %}
 </div>
 {% endblock %}

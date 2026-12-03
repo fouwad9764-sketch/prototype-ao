@@ -2,10 +2,11 @@
 
 import re
 
+from .. import regles
 from .commun import AvisSource, appel_json, aujourdhui, lire_date, lire_montant
 
 URL = "https://api.ted.europa.eu/v3/notices/search"
-CHAMPS = ["publication-number", "notice-title", "buyer-name", "deadline-receipt-tender-date-lot",
+CHAMPS = ["publication-number", "contract-nature", "notice-title", "buyer-name", "deadline-receipt-tender-date-lot",
           "estimated-value-lot", "description-lot", "contract-nature", "classification-cpv", "publication-date"]
 
 
@@ -36,6 +37,7 @@ def vers_avis(n: dict) -> AvisSource | None:
     acheteurs = _texte(n.get("buyer-name"))
     return AvisSource(
         source="TED", reference=numero, titre=titre, acheteur=acheteurs[:300],
+        type_marche=regles.type_marche(n.get("contract-nature")),
         date_limite=(a_venir or dates or [None])[0], montant=sum(montants) if montants else None,
         lien=f"https://ted.europa.eu/fr/notice/-/detail/{numero}",
         texte=" ".join(filter(None, [_texte(n.get("description-lot")), _texte(n.get("contract-nature")),

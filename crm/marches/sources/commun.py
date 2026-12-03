@@ -24,6 +24,7 @@ class AvisSource:
     lien: str = ""
     texte: str = ""        # description, descripteurs, CPV : sert au rapprochement par mots-clés
     publie_le: date | None = None
+    type_marche: str = ""  # Travaux / Services / Fournitures, quand la source le donne
     extra: dict = field(default_factory=dict)
 
 

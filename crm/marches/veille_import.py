@@ -24,6 +24,16 @@ class Bilan:
 
 
 @transaction.atomic
+def definir_type(avis, donne: str = "", *, certain: bool = True) -> None:
+    """Type donné par la source (BOAMP, TED) = sûr ; sinon deviné et marqué « à vérifier »."""
+    t = regles.type_marche(donne)
+    if t:
+        avis.type_marche, avis.type_a_verifier = t, not certain
+    else:
+        avis.type_marche = regles.deviner_type(f"{avis.titre} {avis.texte}")
+        avis.type_a_verifier = bool(avis.type_marche)
+
+
 def enregistrer(liste: list[AvisSource]) -> Bilan:
     """Ajoute les avis inconnus et les rapproche des clients. Ne modifie jamais un avis déjà traité."""
     bilan = Bilan()
@@ -34,6 +44,7 @@ def enregistrer(liste: list[AvisSource]) -> Bilan:
         avis = Avis(source=a.source, reference=a.reference[:200], titre=a.titre[:500], acheteur=a.acheteur[:300],
                     date_limite=a.date_limite, montant=a.montant, lien=a.lien[:500], texte=a.texte,
                     publie_le=a.publie_le)
+        definir_type(avis, a.type_marche, certain=a.source in ("BOAMP", "TED"))
         avis.cle_doublon = regles.cle_doublon(avis.titre, avis.date_limite)[:80]
         if Avis.objects.filter(cle_doublon=avis.cle_doublon).exclude(source=a.source).exists():
             bilan.doublons += 1

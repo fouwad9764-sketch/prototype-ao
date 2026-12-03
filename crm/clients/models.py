@@ -31,6 +31,7 @@ class Client(models.Model):
     forme = models.CharField("forme juridique", max_length=60, blank=True)
     siret = models.CharField(max_length=20, blank=True)
     activite = models.CharField("activité", max_length=300, blank=True)
+    secteur = models.CharField(max_length=80, blank=True, help_text="Sert à filtrer la veille (BTP, nettoyage…).")
     mots_cles = models.TextField("mots-clés de veille", blank=True,
                                  help_text="Séparés par des virgules. Servent à rapprocher les avis de ce client.")
     contact = TexteChiffre("contact (nom, mail, téléphone)", blank=True)

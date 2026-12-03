@@ -67,6 +67,7 @@ def vers_avis(a: dict, numero_journal: str) -> AvisSource:
         montant=lire_montant(a.get("montant")), lien=str(a.get("plateforme") or "").strip()[:500]
         if str(a.get("plateforme") or "").startswith("http") else "",
         texte=" ".join(str(a.get(c) or "") for c in ("description", "type", "cpv", "plateforme")).strip(),
+        type_marche=str(a.get("type") or ""),
         extra={"page": page})
 
 

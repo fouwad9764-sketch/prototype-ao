@@ -25,6 +25,7 @@ from marches import regles
 from marches.models import Avis, Dossier, EtapeFaite, Evenement, Piece
 from marches.sources.commun import lire_date, lire_montant
 from marches.sources.ted import _titre as ted_titre
+from marches.veille_import import definir_type
 
 from .models import ParametreRepris
 
@@ -275,6 +276,8 @@ def reprendre_avis(ancienne: AncienneBase, clients: dict, bilan: Bilan) -> None:
             texte=" ".join(str(a.get(c) or "") for c in ("description", "type", "procedure", "cpv")).strip(),
             publie_le=lire_date(a.get("parution")),
             statut=a.get("statut") if a.get("statut") in STATUTS_AVIS else "Nouveau")
+        definir_type(avis)
+        avis.save(update_fields=["type_marche", "type_a_verifier"])
         avis.rapprocher()
         bilan.avis += 1
 

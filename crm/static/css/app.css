@@ -163,3 +163,15 @@ label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
 .choix-fichier { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; position: relative; }
 .choix-fichier input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .choix-fichier .nom-fichier { overflow-wrap: anywhere; min-width: 0; }
+
+/* Filtres de la Veille */
+.filtres { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-items: end; margin-bottom: 16px; }
+.filtres > label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--texte-2); min-width: 0; }
+.filtres select, .filtres input[type=search] { width: 100%; min-height: 44px; font-size: 16px; box-sizing: border-box; }
+.filtres .ligne-fin { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.filtres .case { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; }
+.filtres .case input { width: 22px; height: 22px; }
+.etiquette.type { background: var(--ok-doux); color: var(--ok); }
+
+/* Un élément masqué reste masqué, même avec une classe qui l'affiche (.pile, .carte…). */
+[hidden] { display: none !important; }

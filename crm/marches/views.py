@@ -29,29 +29,29 @@ def a_traiter(avis):
 
 
 def veille(request):
-    filtre = request.GET.get("filtre", "a_traiter")
-    avis = Avis.objects.all()
-    if filtre == "jour":
-        avis = avis.filter(repere_le__date=date.today())
-    elif filtre == "retenus":
-        avis = avis.filter(statut=Avis.DOSSIER_CREE)
-    elif filtre == "ecartes":
-        avis = avis.filter(statut=Avis.ECARTE)
-    else:
-        avis = a_traiter(avis)
-    annotes = sorted(annoter(avis), key=lambda a: (not a.prioritaire, a.avis.date_limite or date.max))
-    if request.GET.get("prioritaires"):
-        annotes = [a for a in annotes if a.prioritaire]
-    compteurs = {
-        "jour": Avis.objects.filter(repere_le__date=date.today()).count(),
-        "a_traiter": a_traiter(Avis.objects.all()).count(),
-        "retenus": Avis.objects.filter(statut=Avis.DOSSIER_CREE).count(),
-        "ecartes": Avis.objects.filter(statut=Avis.ECARTE).count(),
+    from .veille import DELAIS, appliquer, filtres_actifs, lire_filtres
+
+    onglet = request.GET.get("filtre", "a_traiter")
+    filtres = lire_filtres(request)
+    tous = Avis.objects.all()
+    onglets = {
+        "a_traiter": a_traiter(tous),
+        "jour": tous.filter(repere_le__date=date.today()),
+        "retenus": tous.filter(statut=Avis.DOSSIER_CREE),
+        "ecartes": tous.filter(statut=Avis.ECARTE),
     }
+    if onglet not in onglets:
+        onglet = "a_traiter"
+    resultats = {k: appliquer(qs, filtres) for k, qs in onglets.items()}
+    annotes = resultats[onglet]
     return render(request, "marches/veille.html", {
-        "annotes": annotes, "filtre": filtre, "compteurs": compteurs, "journal_form": JournalForm(),
+        "annotes": annotes, "filtre": onglet, "compteurs": {k: len(v) for k, v in resultats.items()},
+        "masques": onglets[onglet].count() - len(annotes), "filtres": filtres, "filtres_actifs": filtres_actifs(filtres),
+        "delais": DELAIS, "types": regles.TYPES_MARCHE, "sources": Avis.SOURCES,
+        "secteurs": sorted(set(Client.objects.exclude(secteur="").values_list("secteur", flat=True)), key=str.lower),
+        "journal_form": JournalForm(),
         "lectures": LectureJournal.objects.filter(cree_le__gte=timezone.now() - timedelta(days=3))[:5],
-        "prioritaires": bool(request.GET.get("prioritaires")), "clients": Client.objects.all(), "vue": "veille"})
+        "clients": Client.objects.all(), "vue": "veille"})
 
 
 @require_POST

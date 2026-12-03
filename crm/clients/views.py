@@ -38,6 +38,15 @@ def fiche(request, pk):
     })
 
 
+SECTEURS_DE_DEPART = ["BTP", "Électricité", "Espaces verts", "Ingénierie", "Nettoyage", "Restauration", "Transport"]
+
+
+def secteurs_connus() -> list[str]:
+    """Secteurs déjà utilisés + une liste de départ : la liste se complète toute seule."""
+    deja = set(Client.objects.exclude(secteur="").values_list("secteur", flat=True))
+    return sorted(deja | set(SECTEURS_DE_DEPART), key=str.lower)
+
+
 def formulaire(request, pk=None):
     c = get_object_or_404(Client, pk=pk) if pk else None
     form = ClientForm(request.POST or None, instance=c)
@@ -46,7 +55,7 @@ def formulaire(request, pk=None):
         messages.success(request, "Fiche client enregistrée.")
         return redirect(c)
     fil = [("Clients", "clients:liste")] + ([(c.nom, c.get_absolute_url())] if c else [])
-    return render(request, "clients/formulaire.html", {
+    return render(request, "clients/formulaire.html", {"secteurs": secteurs_connus(),
         "form": form, "c": c, "espace": "clients", "fil": fil,
         "titre": f"Modifier « {c.nom} »" if c else "Nouveau client"})
 

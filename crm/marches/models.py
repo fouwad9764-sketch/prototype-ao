@@ -25,6 +25,9 @@ class Avis(models.Model):
     publie_le = models.DateField("publié le", null=True, blank=True)
     repere_le = models.DateTimeField(auto_now_add=True)
     statut = models.CharField(max_length=20, choices=STATUTS, default=NOUVEAU)
+    type_marche = models.CharField("type de marché", max_length=12, blank=True,
+                                   choices=[(t, t) for t in regles.TYPES_MARCHE])
+    type_a_verifier = models.BooleanField(default=False, help_text="Type deviné (pas donné par la source).")
     clients_rapproches = models.ManyToManyField("clients.Client", blank=True, related_name="avis_rapproches")
     cle_doublon = models.CharField(max_length=80, blank=True, db_index=True, editable=False)
 

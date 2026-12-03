@@ -3,6 +3,7 @@
 import json
 import re
 
+from .. import regles
 from .commun import AvisSource, SourceErreur, appel_json, aujourdhui, lire_date, lire_montant
 
 URL = "https://boamp-datadila.opendatasoft.com/api/explore/v2.1/catalog/datasets/boamp/records"
@@ -61,7 +62,7 @@ def vers_avis(e: dict) -> AvisSource | None:
         source="BOAMP", reference=idweb, titre=titre, acheteur=_liste(e.get("nomacheteur")),
         date_limite=lire_date(e.get("datelimitereponse")), montant=_montant(donnees),
         lien=_liste(e.get("url_avis")) or f"https://www.boamp.fr/pages/avis/?q=idweb:{idweb}",
-        texte=texte, publie_le=lire_date(e.get("dateparution")),
+        texte=texte, publie_le=lire_date(e.get("dateparution")), type_marche=regles.type_marche(e.get("type_marche")),
         extra={"procedure": _liste(e.get("procedure_libelle")), "famille": _liste(e.get("famille_libelle"))})
 
 

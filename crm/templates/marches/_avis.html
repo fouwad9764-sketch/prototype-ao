@@ -3,6 +3,7 @@
   <div class="corps">
     <div class="barre" style="margin:0;gap:8px">
       {% if a.prioritaire %}<span class="etiquette accent">PRIORITAIRE</span>{% elif a.a_verifier %}<span class="etiquette alerte">À VÉRIFIER</span>{% else %}<span class="etiquette">{{ a.avis.statut|upper }}</span>{% endif %}
+      {% if a.avis.type_marche %}<span class="etiquette type" {% if a.avis.type_a_verifier %}title="Type deviné : à vérifier"{% endif %}>{{ a.avis.type_marche|upper }}{% if a.avis.type_a_verifier %} ?{% endif %}</span>{% endif %}
       <span class="discret">{{ a.avis.get_source_display }}{% if a.avis.reference %} · {{ a.avis.reference }}{% endif %}</span>
     </div>
     <div class="titre">{% if a.avis.lien %}<a href="{{ a.avis.lien }}" target="_blank" rel="noopener">{{ a.avis.titre }}</a>{% else %}{{ a.avis.titre }}{% endif %}</div>

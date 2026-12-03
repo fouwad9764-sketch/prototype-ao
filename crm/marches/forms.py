@@ -18,7 +18,7 @@ def _taille(f):
 class AvisForm(forms.ModelForm):
     class Meta:
         model = Avis
-        fields = ["titre", "acheteur", "source", "reference", "date_limite", "montant", "lien", "texte"]
+        fields = ["titre", "acheteur", "source", "type_marche", "reference", "date_limite", "montant", "lien", "texte"]
         widgets = {"date_limite": DATE, "texte": forms.Textarea(attrs={"rows": 4})}
 
 

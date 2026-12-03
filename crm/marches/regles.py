@@ -156,6 +156,49 @@ def mot_cle_present(mot_cle: str, texte_normalise: str) -> bool:
     return re.search(rf" {re.escape(racine)}[sx]? ", texte_normalise) is not None
 
 
+# ---------- Type de marché ----------
+TYPES_MARCHE = ["Travaux", "Services", "Fournitures"]
+_TYPES = {"travaux": "Travaux", "works": "Travaux", "services": "Services", "service": "Services",
+          "fournitures": "Fournitures", "fourniture": "Fournitures", "supplies": "Fournitures"}
+_MOTS_TYPE = [  # pour deviner quand la source ne le dit pas (résultat marqué « à vérifier »)
+    ("Travaux", ("travaux", "construction", "rehabilitation", "refection", "renovation", "amenagement", "extension",
+                 "demolition", "voirie", "terrassement", "gros oeuvre", "second oeuvre")),
+    ("Fournitures", ("fourniture", "fournitures", "acquisition", "achat", "livraison", "location de vehicules")),
+    ("Services", ("service", "services", "prestation", "prestations", "maitrise d oeuvre", "entretien", "nettoyage",
+                  "etude", "etudes", "mission", "assistance", "accompagnement", "formation", "transport",
+                  "gardiennage", "maintenance", "conseil", "audit", "restauration scolaire")),
+]
+
+
+def type_marche(valeur) -> str:
+    """« TRAVAUX », « works », ["supplies", …] -> « Travaux » / « Fournitures »… ; « » si inconnu."""
+    if isinstance(valeur, (list, tuple)):
+        valeur = next((v for v in valeur if v), "")
+    premier = normaliser(str(valeur or "")).split()
+    return _TYPES.get(premier[0], "") if premier else ""
+
+
+def type_depuis_cpv(texte: str) -> str:
+    """Code CPV : 45… = travaux, 03 à 44 et 48 = fournitures, 50 à 98 = services."""
+    m = re.search(r"\b(\d{2})\d{6}\b", texte or "")
+    if not m:
+        return ""
+    d = int(m.group(1))
+    return "Travaux" if d == 45 else "Services" if d >= 50 else "Fournitures" if d >= 3 else ""
+
+
+def deviner_type(texte: str) -> str:
+    """Devine le type à partir du code CPV ou des mots de l'annonce. « » si rien ne permet de le dire."""
+    cpv = type_depuis_cpv(texte)
+    if cpv:
+        return cpv
+    norm = normaliser(texte)
+    for t, mots in _MOTS_TYPE:
+        if any(f" {m} " in norm for m in mots):
+            return t
+    return ""
+
+
 def cle_doublon(titre: str, date_limite: date | None) -> str:
     """Repère un même avis publié dans deux sources (BOAMP et TED) : début du titre + date limite."""
     return f"{normaliser(titre).strip()[:50]}|{date_limite or ''}"
