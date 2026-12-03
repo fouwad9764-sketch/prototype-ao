@@ -271,3 +271,10 @@ details.partie > summary::before { content: "▸"; color: var(--gris); transitio
 details.partie[open] > summary::before { transform: rotate(90deg); }
 details.partie .titre-partie { font-weight: 600; flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; font-size: 15px; line-height: 1.5; }
+
+/* Déposer : contrôles */
+.controle { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--neutre-doux); }
+.controle.bloquant { background: var(--danger-doux); }
+.controle.attention { background: var(--alerte-doux); }
+.controle.ok { background: var(--ok-doux); }
+.controle .etiquette { flex: none; }

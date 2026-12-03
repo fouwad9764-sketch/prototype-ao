@@ -15,7 +15,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import dce, redaction, regles, services, veille_import
+from . import dce, depot_dossier, redaction, regles, services, veille_import
 from .forms import AvisForm, DossierForm, EvenementForm, ImportForm, JournalForm, PieceForm, StatutForm
 from .models import Avis, Dossier, Exigence, LectureJournal, PartieMemoire, Piece, Redaction
 from .veille import annoter
@@ -154,6 +154,7 @@ def dossier(request, pk):
         phase = d.phase()
     pieces = list(d.pieces.all())
     return render(request, "marches/dossier.html", {**contexte_analyse(request, d), **contexte_redaction(d),
+        **(contexte_depot(d) if phase == "Déposer" else {}),
         "d": d, "pastilles": pastilles, "phase": phase, "phases": regles.PHASES,
         "phase_courante": d.phase(), "pastilles_phase": [p for p in pastilles if p.phase == phase],
         "phases_faites": {ph for ph in regles.PHASES if all(p.faite for p in pastilles if p.phase == ph)},
@@ -317,6 +318,29 @@ def memoire_exporter(request, pk):
     nom = "Memoire_technique_" + re.sub(r"[^\w]+", "_", d.client.nom if d.client else d.nom).strip("_")[:40] + ".docx"
     reponse = HttpResponse(redaction.exporter_memoire(d),
                            content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    reponse["Content-Disposition"] = f'attachment; filename="{nom}"'
+    return reponse
+
+
+# ---------- Lot 3c : Déposer ----------
+def contexte_depot(d) -> dict:
+    pieces, alertes = depot_dossier.preparer(d)
+    controles = depot_dossier.controles(d)
+    return {"controles": controles, "pieces_depot": pieces, "alertes_depot": alertes,
+            "nb_bloquants": sum(1 for c in controles if c.niveau == depot_dossier.BLOQUANT)}
+
+
+@require_POST
+def depot_zip(request, pk):
+    d = get_object_or_404(Dossier.objects.select_related("client"), pk=pk)
+    cles = set(request.POST.getlist("piece"))
+    if not cles:
+        messages.error(request, "Coche au moins une pièce à mettre dans le ZIP.")
+        return redirect(f"{d.get_absolute_url()}?phase=Déposer#depot")
+    pieces, _ = depot_dossier.preparer(d, cles)
+    from django.http import HttpResponse
+    nom = "Depot_" + re.sub(r"[^A-Za-z0-9]+", "_", dce._bas(d.client.nom if d.client else d.nom)).strip("_")[:30] + ".zip"
+    reponse = HttpResponse(depot_dossier.archive(pieces), content_type="application/zip")
     reponse["Content-Disposition"] = f'attachment; filename="{nom}"'
     return reponse
 

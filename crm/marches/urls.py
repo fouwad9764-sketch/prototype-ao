@@ -31,6 +31,7 @@ urlpatterns = [
     path("dossiers/<int:pk>/rediger/partie/", views.partie_ajouter, name="partie_ajouter"),
     path("dossiers/<int:pk>/rediger/memoire.docx", views.memoire_exporter, name="memoire_exporter"),
     path("memoire/partie/<int:pk>/", views.partie_action, name="partie_action"),
+    path("dossiers/<int:pk>/depot.zip", views.depot_zip, name="depot_zip"),
     path("piece/<int:pk>/", views.piece_telecharger, name="piece"),
     path("exigence/<int:pk>/", views.exigence_basculer, name="exigence"),
     path("suivi/", views.suivi, name="suivi"),

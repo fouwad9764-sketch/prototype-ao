@@ -55,6 +55,7 @@
     {% include "marches/_ajout_piece.html" with categorie="Pièces déposées" %}
   {% else %}
     <h2>Déposer</h2>
+    <p>Lis les contrôles plus bas, coche la check-list, télécharge le ZIP de dépôt, dépose sur la plateforme, puis range l'accusé de réception.</p>
     <h3 style="font-size:16px;margin:4px 0">Check-list des exigences</h3>
     {% if exigences %}
       <p class="discret">Créée au passage en « Go »{% if exigences_rc %} à partir des exigences du RC lues par l'IA{% endif %}. [À VALIDER] : relis-la avec le règlement de consultation.</p>
@@ -88,5 +89,6 @@
   </aside>
 </div>
 {% if phase == "Analyser" %}<div class="mt">{% include "marches/_analyse.html" %}</div>
-{% elif phase == "Rédiger" %}<div class="mt">{% include "marches/_rediger.html" %}</div>{% endif %}
+{% elif phase == "Rédiger" %}<div class="mt">{% include "marches/_rediger.html" %}</div>
+{% elif phase == "Déposer" %}<div class="mt pile">{% include "marches/_deposer.html" %}</div>{% endif %}
 {% endblock %}
