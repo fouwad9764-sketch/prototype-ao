@@ -10,6 +10,7 @@ import os
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand
 
 from noyau.models import Pole
@@ -28,7 +29,12 @@ class Command(BaseCommand):
         user, cree = Utilisateur.objects.get_or_create(username=identifiant, defaults={
             "first_name": os.getenv("ADMIN_PRENOM", ""), "is_staff": True, "is_superuser": True})
         if cree or not user.has_usable_password():
-            validate_password(mot_de_passe, user)
+            try:
+                validate_password(mot_de_passe, user)
+            except ValidationError as exc:
+                # On ne bloque pas la mise en ligne : on prévient dans le journal du déploiement.
+                self.stdout.write("Attention, mot de passe faible : " + " ".join(exc.messages)
+                                  + " Change-le après ta première connexion.")
             user.set_password(mot_de_passe)
             user.save()
         user.poles.add(*Pole.objects.all())

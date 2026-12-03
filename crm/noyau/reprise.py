@@ -326,10 +326,24 @@ def _noter(**etat) -> None:
     ParametreRepris.objects.update_or_create(cle=CLE_ETAT, defaults={"contenu": json.dumps(etat, ensure_ascii=False)})
 
 
-def executer_reprise(essai: bool) -> None:
-    """Fait la reprise avec les variables ANCIENNE_* et enregistre le bilan pour l'écran."""
+def sources_reprise() -> tuple[str, str, bool]:
+    """Adresse et clé de l'ancienne base. Sans variables ANCIENNE_…, on lit la base de l'appli elle-même
+    avec sa propre clé : c'est le cas quand la nouvelle appli a remplacé l'ancienne sur Scalingo
+    (les anciennes tables « clients », « dossiers »… sont restées dans la même base)."""
     import os
 
+    url = os.getenv("ANCIENNE_DATABASE_URL", "")
+    cle = os.getenv("ANCIENNE_CLE_CHIFFREMENT", "")
+    meme_base = not url
+    if meme_base:
+        url = os.getenv("DATABASE_URL") or os.getenv("SCALINGO_POSTGRESQL_URL") or ""
+    if not cle:
+        cle = os.getenv("CLE_CHIFFREMENT", "")
+    return url, cle, meme_base
+
+
+def executer_reprise(essai: bool) -> None:
+    """Fait la reprise avec les variables ANCIENNE_* et enregistre le bilan pour l'écran."""
     from django.db import close_old_connections, connection
     from django.utils import timezone
 
@@ -337,8 +351,8 @@ def executer_reprise(essai: bool) -> None:
     debut = timezone.now().isoformat()
     _noter(statut="En cours", essai=essai, debut=debut)
     try:
-        bilan = reprendre(os.getenv("ANCIENNE_DATABASE_URL", ""), os.getenv("ANCIENNE_CLE_CHIFFREMENT", ""),
-                          essai=essai)
+        url, cle, _ = sources_reprise()
+        bilan = reprendre(url, cle, essai=essai)
         _noter(statut="Terminée", essai=essai, debut=debut, fin=timezone.now().isoformat(), lignes=bilan.lignes())
     except RepriseErreur as exc:
         _noter(statut="Erreur", essai=essai, debut=debut, message=str(exc))

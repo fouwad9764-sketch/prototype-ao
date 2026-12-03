@@ -66,7 +66,23 @@ python manage.py migrate && python manage.py creer_admin && python manage.py don
 python manage.py runserver
 ```
 
-## Mettre en ligne sur Scalingo (nouvelle appli, l'ancienne ne bouge pas)
+## Remplacer l'ancienne appli sur Scalingo (choix du 3 décembre 2026)
+
+Pendant l'essai gratuit, Scalingo n'autorise qu'une appli : le CRM remplace donc l'ancienne dans `sola-pole-ao`.
+Les deux partagent la même base sans se gêner : les anciennes tables (`clients`, `dossiers`, `parametres`…)
+restent intactes, les nouvelles ont d'autres noms (`clients_client`, `marches_dossier`…).
+
+1. Sauvegarde de la base (Addons → PostgreSQL → Backups).
+2. Variables à ajouter : `PROJECT_DIR=crm`, `BUILDPACK_URL=https://github.com/Scalingo/python-buildpack`,
+   `ADMIN_IDENTIFIANT`. Réutilisées telles quelles : `CLE_CHIFFREMENT`, `ADMIN_PASSWORD`, `MISTRAL_API_KEY`.
+   `SECRET_KEY` est facultative (dérivée de `CLE_CHIFFREMENT` si absente).
+3. Deploy → Configuration : branche `claude/vigilant-noether-ehda19` au lieu de `main`, puis déploiement manuel.
+4. Écran « Reprise des données » : sans variables `ANCIENNE_…`, la reprise lit la même base avec la même clé.
+5. Comptes des collègues : /administration/ → Utilisateurs (les anciens comptes ne sont pas repris).
+
+**Retour arrière** : supprimer `PROJECT_DIR` et `BUILDPACK_URL`, remettre la branche `main`, redéployer.
+
+## Mettre en ligne sur Scalingo dans une nouvelle appli (quand le compte sera payant)
 
 Tout se fait sur le site de Scalingo, depuis l'iPad. Région : **osc-fr1 (France)**.
 

@@ -9,6 +9,7 @@ Tous les secrets viennent des variables d'environnement (jamais du code) :
 - DEBUG=1           : mode développement (jamais en production).
 """
 
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -18,16 +19,18 @@ import dj_database_url
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEBUG = os.getenv("DEBUG", "") == "1"
-SECRET_KEY = os.getenv("SECRET_KEY") or ("dev-seulement-pas-en-production" if DEBUG else "")
-if not SECRET_KEY:
-    raise RuntimeError("La variable SECRET_KEY doit être définie (voir LISEZMOI_CRM.md).")
-
 CLE_CHIFFREMENT = os.getenv("CLE_CHIFFREMENT", "")
 ESSAIS = DEBUG or (len(sys.argv) > 1 and sys.argv[1] == "test")
 if not CLE_CHIFFREMENT and ESSAIS:
     # Clé publique de développement et de tests : elle ne protège rien. En production, la vraie
     # clé vient de la variable CLE_CHIFFREMENT, sinon l'appli refuse d'écrire des données sensibles.
     CLE_CHIFFREMENT = "ZGV2LXNldWxlbWVudC1wYXMtZW4tcHJvZHVjdGlvbiE="
+
+# SECRET_KEY : si elle n'est pas définie, on la dérive de CLE_CHIFFREMENT (une variable de moins à gérer).
+SECRET_KEY = os.getenv("SECRET_KEY") or (
+    hashlib.sha256(f"sola-crm|secret-key|{CLE_CHIFFREMENT}".encode()).hexdigest() if CLE_CHIFFREMENT else "")
+if not SECRET_KEY:
+    raise RuntimeError("La variable CLE_CHIFFREMENT (ou SECRET_KEY) doit être définie (voir LISEZMOI_CRM.md).")
 
 ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1,.osc-fr1.scalingo.io").split(",") if h.strip()]
 CSRF_TRUSTED_ORIGINS = [f"https://{h.lstrip('.')}" if not h.startswith(".") else f"https://*{h}"

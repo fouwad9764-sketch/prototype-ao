@@ -7,10 +7,13 @@
 L'ancienne appli n'est jamais modifiée. On peut relancer sans risque : ce qui est déjà repris n'est pas recopié.</p>
 
 <section class="carte pile" style="margin-bottom:16px">
-  <h2>1. Les deux variables sur Scalingo</h2>
-  <div>{% if url_ok %}✅{% else %}❌{% endif %} <code>ANCIENNE_DATABASE_URL</code> {% if not url_ok %}<span class="discret">— à ajouter</span>{% endif %}</div>
-  <div>{% if cle_ok %}✅{% else %}❌{% endif %} <code>ANCIENNE_CLE_CHIFFREMENT</code> {% if not cle_ok %}<span class="discret">— à ajouter</span>{% endif %}</div>
-  {% if not url_ok or not cle_ok %}<p class="discret">Après les avoir ajoutées, Scalingo redémarre l'appli : recharge cette page dans une minute.</p>{% endif %}
+  <h2>1. Où sont les anciennes données</h2>
+  {% if meme_base %}
+    <div>{% if url_ok and cle_ok %}✅{% else %}❌{% endif %} Dans la même base que cette appli (l'ancienne appli a été remplacée), lues avec la même clé de chiffrement.</div>
+  {% else %}
+    <div>{% if url_ok %}✅{% else %}❌{% endif %} <code>ANCIENNE_DATABASE_URL</code></div>
+    <div>{% if cle_ok %}✅{% else %}❌{% endif %} <code>ANCIENNE_CLE_CHIFFREMENT</code> <span class="discret">(sinon CLE_CHIFFREMENT)</span></div>
+  {% endif %}
 </section>
 
 <section class="carte pile">

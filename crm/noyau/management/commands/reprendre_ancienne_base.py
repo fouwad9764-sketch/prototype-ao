@@ -6,11 +6,9 @@
 L'ancienne base est seulement lue. Relancer la commande ne crée pas de doublon.
 """
 
-import os
-
 from django.core.management.base import BaseCommand, CommandError
 
-from noyau.reprise import RepriseErreur, reprendre
+from noyau.reprise import RepriseErreur, reprendre, sources_reprise
 
 
 class Command(BaseCommand):
@@ -21,8 +19,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, essai=False, **options):
         try:
-            bilan = reprendre(os.getenv("ANCIENNE_DATABASE_URL", ""), os.getenv("ANCIENNE_CLE_CHIFFREMENT", ""),
-                              essai=essai)
+            url, cle, _ = sources_reprise()
+            bilan = reprendre(url, cle, essai=essai)
         except RepriseErreur as exc:
             raise CommandError(str(exc)) from exc
         self.stdout.write("ESSAI — rien n'a été enregistré." if essai else "Reprise terminée.")

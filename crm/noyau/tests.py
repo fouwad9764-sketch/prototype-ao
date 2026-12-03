@@ -18,7 +18,7 @@ from noyau.models import FichierStocke, ParametreRepris
 import os
 from unittest import mock
 
-from noyau.reprise import RepriseErreur, etat_reprise, reprendre
+from noyau.reprise import RepriseErreur, etat_reprise, reprendre, sources_reprise
 
 SCHEMA = [
     "CREATE TABLE clients (id TEXT PRIMARY KEY, nom TEXT, contenu TEXT, cree_le TEXT, maj_le TEXT, maj_par TEXT)",
@@ -202,3 +202,24 @@ class StockageEnBase(TestCase):
         self.assertEqual(self.client.get("/fichiers/inconnu.pdf").status_code, 404)
         default_storage.delete(nom)
         self.assertFalse(default_storage.exists(nom))
+
+
+class RemplacementDeLAncienneAppli(TestCase):
+    def test_sans_variables_anciennes_on_lit_la_meme_base_avec_la_meme_cle(self):
+        env = {"SCALINGO_POSTGRESQL_URL": "postgres://base-commune", "CLE_CHIFFREMENT": "cle-commune"}
+        with mock.patch.dict(os.environ, env, clear=False):
+            for v in ("ANCIENNE_DATABASE_URL", "ANCIENNE_CLE_CHIFFREMENT", "DATABASE_URL"):
+                os.environ.pop(v, None)
+            self.assertEqual(sources_reprise(), ("postgres://base-commune", "cle-commune", True))
+            os.environ["ANCIENNE_DATABASE_URL"] = "postgres://autre"
+            self.assertEqual(sources_reprise(), ("postgres://autre", "cle-commune", False))
+
+    def test_mot_de_passe_faible_ne_bloque_pas_la_mise_en_ligne(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+        sortie = StringIO()
+        with mock.patch.dict(os.environ, {"ADMIN_IDENTIFIANT": "fouwad", "ADMIN_PASSWORD": "1234"}):
+            call_command("creer_admin", stdout=sortie)
+        self.assertIn("mot de passe faible", sortie.getvalue())
+        self.assertTrue(get_user_model().objects.get(username="fouwad").check_password("1234"))

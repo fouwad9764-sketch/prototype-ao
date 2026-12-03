@@ -2,8 +2,6 @@ import calendar
 from datetime import date, timedelta
 
 from django.conf import settings
-import os
-
 from django.contrib import messages
 from django.contrib.auth.decorators import user_passes_test
 from django.http import FileResponse, Http404, HttpResponse
@@ -82,6 +80,7 @@ admin_seulement = user_passes_test(lambda u: u.is_superuser)
 @admin_seulement
 def reprise(request):
     etat = rep.etat_reprise()
+    url, cle, meme_base = rep.sources_reprise()
     if request.htmx and request.GET.get("partiel"):
         reponse = render(request, "noyau/_reprise_etat.html", {"etat": etat})
         if etat.get("statut") != "En cours":
@@ -89,7 +88,7 @@ def reprise(request):
         return reponse
     return render(request, "noyau/reprise.html", {
         "etat": etat,
-        "url_ok": bool(os.getenv("ANCIENNE_DATABASE_URL")), "cle_ok": bool(os.getenv("ANCIENNE_CLE_CHIFFREMENT")),
+        "url_ok": bool(url), "cle_ok": bool(cle), "meme_base": meme_base,
     })
 
 
