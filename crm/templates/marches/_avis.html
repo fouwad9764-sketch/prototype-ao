@@ -1,0 +1,32 @@
+{% load sola %}
+<article class="carte avis {% if a.avis.statut == 'Écarté' %}ecarte{% endif %}" id="avis-{{ a.avis.pk }}">
+  <div class="corps">
+    <div class="barre" style="margin:0;gap:8px">
+      {% if a.prioritaire %}<span class="etiquette accent">PRIORITAIRE</span>{% elif a.a_verifier %}<span class="etiquette alerte">À VÉRIFIER</span>{% else %}<span class="etiquette">{{ a.avis.statut|upper }}</span>{% endif %}
+      {% if a.avis.type_marche %}<span class="etiquette type" {% if a.avis.type_a_verifier %}title="Type deviné : à vérifier"{% endif %}>{{ a.avis.type_marche|upper }}{% if a.avis.type_a_verifier %} ?{% endif %}</span>{% endif %}
+      <span class="discret">{{ a.avis.get_source_display }}{% if a.avis.reference %} · {{ a.avis.reference }}{% endif %}</span>
+    </div>
+    <div class="titre">{% if a.avis.lien %}<a href="{{ a.avis.lien }}" target="_blank" rel="noopener">{{ a.avis.titre }}</a>{% else %}{{ a.avis.titre }}{% endif %}</div>
+    <div style="font-size:14px;color:var(--texte-2)">Acheteur : {{ a.avis.acheteur|default:"[non indiqué]" }} · Date limite : {% if a.avis.date_limite %}{{ a.avis.date_limite|date:"j F" }} ({{ a.avis.date_limite|jours }}){% else %}[non indiquée]{% endif %} · Montant : {{ a.avis.montant|euros|default:"[non indiqué]" }}</div>
+    {% for client, p in a.lignes %}
+      <div class="{% if p.prioritaire %}raison-ok{% else %}raison-ko{% endif %}">{{ client.nom }} — {{ p.raisons_ok|join:" · " }}{% if p.raisons_ok and p.raisons_ko %} · {% endif %}{{ p.raisons_ko|join:" · " }}</div>
+    {% empty %}
+      <div class="discret">Aucun client rapproché par les mots-clés.</div>
+    {% endfor %}
+  </div>
+  <div class="actions">
+    {% if a.avis.statut == 'Dossier créé' %}
+      {% with d=a.avis.dossiers.first %}{% if d %}<a class="btn contour" href="{{ d.get_absolute_url }}">Ouvrir le dossier</a>{% endif %}{% endwith %}
+    {% else %}
+      <form method="post" action="{% url 'marches:avis_retenir' a.avis.pk %}" class="pile" style="gap:8px">{% csrf_token %}
+        {% if a.lignes|length != 1 %}
+        <select name="client" aria-label="Client du dossier"><option value="">— client à choisir plus tard —</option>
+          {% for client, p in a.lignes %}<option value="{{ client.pk }}">{{ client.nom }}</option>{% endfor %}
+          {% if not a.lignes %}{% for client in clients %}<option value="{{ client.pk }}">{{ client.nom }}</option>{% endfor %}{% endif %}
+        </select>{% endif %}
+        <button class="btn {% if a.prioritaire %}principal{% else %}contour{% endif %}" type="submit">Retenir → créer le dossier</button>
+      </form>
+      <button class="btn" hx-post="{% url 'marches:avis_ecarter' a.avis.pk %}" hx-target="#avis-{{ a.avis.pk }}" hx-swap="outerHTML swap:250ms">{% if a.avis.statut == 'Écarté' %}Remettre{% else %}Écarter{% endif %}</button>
+    {% endif %}
+  </div>
+</article>

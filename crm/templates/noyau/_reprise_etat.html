@@ -1,0 +1,14 @@
+<div id="etat-reprise" {% if etat.statut == "En cours" %}hx-get="{% url 'reprise' %}?partiel=1" hx-trigger="every 4s" hx-swap="outerHTML"{% endif %}>
+  {% if not etat %}
+    <p class="discret">Aucune reprise lancée pour l'instant.</p>
+  {% else %}
+    <div class="encadre" style="{% if etat.statut == 'Erreur' %}background:var(--danger-doux);color:var(--danger){% elif etat.statut == 'Terminée' %}background:var(--ok-doux);color:var(--ok){% endif %}">
+      <strong>{% if etat.essai %}Essai{% else %}Reprise réelle{% endif %} — {{ etat.statut }}</strong>
+      {% if etat.statut == "En cours" %}<br>Ça peut prendre quelques minutes (les fichiers sont recopiés). Cette page se met à jour toute seule.{% endif %}
+      {% if etat.message %}<br>{{ etat.message }}{% endif %}
+      {% if etat.lignes %}<ul style="margin:8px 0 0 18px;padding:0">{% for l in etat.lignes %}<li>{{ l }}</li>{% endfor %}</ul>{% endif %}
+      {% if etat.statut == "Terminée" and etat.essai %}<p style="margin-top:8px"><strong>Rien n'a été enregistré.</strong> Si le bilan te paraît juste, lance la reprise réelle.</p>{% endif %}
+      {% if etat.statut == "Terminée" and not etat.essai %}<p style="margin-top:8px">Vérifie quelques clients et dossiers, puis supprime les deux variables ANCIENNE_… sur Scalingo.</p>{% endif %}
+    </div>
+  {% endif %}
+</div>

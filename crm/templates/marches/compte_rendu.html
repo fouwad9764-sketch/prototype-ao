@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titre %}Compte rendu client{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'marches:suivi' %}">Suivi</a> › <strong>Compte rendu client</strong>{% endblock %}
+{% block contenu %}
+<div class="carte">
+  <h1>Compte rendu client</h1>
+  <form method="get" class="barre mt"><select name="client" aria-label="Client" style="max-width:360px">
+    <option value="">— choisir un client —</option>{% for c in clients %}<option value="{{ c.pk }}" {% if c == client %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}
+  </select><button class="btn" type="submit">Préparer</button></form>
+  {% if client %}
+    <p class="encadre">Brouillon à relire : complète les parties [À COMPLÉTER] avant de l'envoyer. L'appli n'envoie rien toute seule.</p>
+    <textarea rows="16" aria-label="Compte rendu">{{ texte }}</textarea>
+  {% endif %}
+</div>
+{% endblock %}

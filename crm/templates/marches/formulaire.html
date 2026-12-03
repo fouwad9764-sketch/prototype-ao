@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block fil %}{% include "_fil.html" %} › <strong>{{ titre }}</strong>{% endblock %}
+{% block contenu %}
+<div class="carte">
+  <h1 style="margin-bottom:12px">{{ titre }}</h1>
+  {% if aide %}<p class="encadre">{{ aide }}</p>{% endif %}
+  <form method="post" {% if fichiers %}enctype="multipart/form-data"{% endif %}>{% csrf_token %}
+    {% include "_form.html" %}
+    <div class="barre"><button class="btn principal" type="submit">Enregistrer</button><a class="btn" href="javascript:history.back()">Annuler</a></div>
+  </form>
+</div>
+{% endblock %}

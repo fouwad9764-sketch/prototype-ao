@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block fil_complet %}<nav class="fil">Accueil</nav>{% endblock %}
+{% block contenu %}
+<div class="barre"><h1>Bonjour {{ user.prenom }}</h1><span class="pousse discret">{{ aujourd_hui|date:"l j F Y"|capfirst }}</span></div>
+<div class="grille-2">
+  <section class="carte pile">
+    <h2>Ma journée</h2>
+    <div class="ligne-journee fond-alerte">
+      <span class="nombre" data-compteur>{{ echeances|length }}</span>
+      <div class="corps"><strong>Échéances à moins de 10 jours</strong>
+        <div class="detail pile" style="gap:4px">{% for e in echeances %}<div{% if e.retard %} style="color:var(--danger);font-weight:600"{% endif %}><a href="{{ e.url }}">{{ e.quoi }}</a> — {{ e.dossier.nom }}{% if e.dossier.client %} ({{ e.dossier.client.nom }}){% endif %} · {% if e.retard %}en retard depuis le {{ e.date|date:"j F" }}{% else %}{{ e.date|jours }}{% endif %}</div>{% empty %}Aucune{% endfor %}</div></div>
+    </div>
+    <div class="ligne-journee fond-accent">
+      <span class="nombre" data-compteur>{{ avis_prioritaires|length }}</span>
+      <div class="corps"><strong>Avis prioritaires</strong>
+        <div class="detail">{% for a in avis_prioritaires|slice:":3" %}{{ a.avis.titre|truncatechars:50 }}{% if not forloop.last %} · {% endif %}{% empty %}Client prêt · plus de 10 jours{% endfor %}</div></div>
+      <a class="btn lien" href="{% url 'marches:veille' %}?applique=1&amp;delai=10&amp;prio=1">Voir</a>
+    </div>
+    <div class="ligne-journee fond-danger">
+      <span class="nombre" data-compteur>{{ alertes|length }}</span>
+      <div class="corps"><strong>Documents expirés ou qui expirent</strong>
+        <div class="detail">{% for c, d in alertes|slice:":4" %}<a href="{{ c.get_absolute_url }}">{{ c.nom }}</a> : {{ d.type }} ({{ d.date_fin|jours }}){% if not forloop.last %} · {% endif %}{% empty %}Aucun{% endfor %}</div></div>
+      <a class="btn lien" href="{% url 'clients:liste' %}">Voir</a>
+    </div>
+    <div class="ligne-journee fond-accent">
+      <span class="nombre" data-compteur>{{ nb_mails_a_traiter|default:0 }}</span>
+      <div class="corps"><strong>Mails à traiter</strong>
+        <div class="detail">Demandes, attributions, compléments reçus dans la boîte</div></div>
+      <a class="btn lien" href="{% url 'courrier:liste' %}">Voir</a>
+    </div>
+    <div class="ligne-journee">
+      <span class="nombre" data-compteur>{{ relances|length }}</span>
+      <div class="corps"><strong>Résultats à relancer</strong>
+        <div class="detail">{% for d in relances|slice:":4" %}<a href="{% url 'marches:suivi_dossier' d.pk %}">{{ d.nom }}</a> : résultat attendu{% if not forloop.last %} · {% endif %}{% empty %}Aucune{% endfor %}</div></div>
+      <a class="btn lien" href="{% url 'marches:suivi' %}">Voir</a>
+    </div>
+  </section>
+  <section class="carte pile">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Pilotage</h2></div>
+    <form method="get" class="barre" style="margin:0">
+      <label class="discret" style="margin:0">Du <input type="date" name="debut" value="{{ debut|date:'Y-m-d' }}" style="width:auto"></label>
+      <label class="discret" style="margin:0">au <input type="date" name="fin" value="{{ fin|date:'Y-m-d' }}" style="width:auto"></label>
+      <button class="btn" type="submit">Afficher</button>
+    </form>
+    <div><span class="gros-chiffre">{{ nb_deposes }}</span> <span class="discret" style="font-size:17px">/ {{ objectif }} dossiers déposés (objectif)</span></div>
+    <div class="jauge"><span style="width: {{ pourcentage }}%"></span></div>
+    <div class="grille-4">
+      <div class="tuile"><div class="libelle">Déposés</div><div class="valeur" data-compteur>{{ nb_deposes }}</div></div>
+      <div class="tuile fond-ok"><div class="libelle">Gagnés</div><div class="valeur" style="color:var(--ok)" data-compteur>{{ gagnes }}</div></div>
+      <div class="tuile"><div class="libelle">Perdus</div><div class="valeur" data-compteur>{{ perdus }}</div></div>
+      <div class="tuile fond-accent"><div class="libelle">Réussite</div><div class="valeur" style="color:var(--accent)">{% if taux is None %}—{% else %}{{ taux }} %{% endif %}</div></div>
+    </div>
+    <p class="discret">Dossiers comptés selon leur date de dépôt. Le taux de réussite ne compte que les résultats connus ({{ en_attente }} en attente).
+      {% if sans_date %}<br><strong>{{ sans_date }} dossier(s) déposé(s) sans date de dépôt</strong> ne sont pas comptés : complète la date dans le Suivi.{% endif %}</p>
+  </section>
+</div>
+{% endblock %}

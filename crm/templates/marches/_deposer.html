@@ -1,0 +1,36 @@
+<section class="carte pile" id="controles">
+  <div class="barre" style="margin:0"><h2 style="margin:0">Contrôles avant dépôt</h2><span class="etiquette">CALCUL, SANS IA</span>
+    <span class="pousse discret">{% if nb_bloquants %}{{ nb_bloquants }} point{{ nb_bloquants|pluralize }} bloquant{{ nb_bloquants|pluralize }}{% else %}aucun point bloquant{% endif %}</span></div>
+  <div class="pile" style="gap:8px">
+  {% for c in controles %}
+    <div class="controle {% if c.niveau == 'Bloquant' %}bloquant{% elif c.niveau == 'Attention' %}attention{% else %}ok{% endif %}">
+      <span class="etiquette {% if c.niveau == 'Bloquant' %}danger{% elif c.niveau == 'Attention' %}alerte{% else %}ok{% endif %}">{{ c.niveau|upper }}</span>
+      <div style="min-width:0"><strong>{{ c.titre }}</strong>{% if c.detail %}<div class="discret">{{ c.detail }}</div>{% endif %}</div>
+    </div>
+  {% endfor %}
+  </div>
+  <p class="discret" style="margin:0">Les contrôles signalent, ils ne corrigent rien : la décision reste la tienne. Ils ne voient pas la signature électronique : vérifie que l'acte d'engagement est signé si le RC l'exige.</p>
+</section>
+
+<section class="carte pile" id="depot">
+  <div class="barre" style="margin:0"><h2 style="margin:0">Dossier prêt pour la plateforme</h2></div>
+  {% if pieces_depot %}
+  <form method="post" action="{% url 'marches:depot_zip' d.pk %}" class="pile" style="gap:10px">{% csrf_token %}
+    <div class="tableau" style="border:0"><table style="min-width:0">
+      <thead><tr><th></th><th>N°</th><th>Nom pour la plateforme</th><th style="text-align:right">Pages</th></tr></thead>
+      <tbody>{% for p in pieces_depot %}<tr>
+        <td><input type="checkbox" name="piece" value="{{ p.cle }}" id="piece-{{ p.cle }}" checked aria-label="Mettre {{ p.nom_final }} dans le ZIP" style="width:22px;height:22px"></td>
+        <td style="font-variant-numeric:tabular-nums">{{ p.nom_final|slice:":2" }}</td>
+        <td><label for="piece-{{ p.cle }}" style="margin:0;font-weight:600;text-transform:none;letter-spacing:0;color:var(--encre)">{{ p.nom_final }}</label>
+          <div class="discret">{{ p.origine }} · {{ p.nom }}{% for a in p.alertes %}{% if a %} · <span style="color:var(--alerte)">{{ a }}</span>{% endif %}{% endfor %}</div></td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums">{% if p.pages %}{{ p.pages }}{% else %}—{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% for a in alertes_depot %}<div class="point moins">{{ a }}</div>{% endfor %}
+    <p class="discret" style="margin:0">Pièces renommées au format des plateformes (30 caractères, sans accents) et numérotées. Les photos sont converties en PDF ; les fichiers Word restent en Word. Décoche ce qui ne doit pas partir.</p>
+    <div><button class="btn principal" type="submit">Télécharger le ZIP de dépôt</button></div>
+  </form>
+  {% else %}
+  <p style="margin:0">Rien à déposer pour l'instant : range les pièces finales dans « Pièces déposées » (étape Rédiger) et complète le coffre du client.</p>
+  {% endif %}
+</section>

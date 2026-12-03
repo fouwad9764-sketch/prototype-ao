@@ -1,0 +1,1 @@
+{% for libelle, lien in fil %} › {% if lien and not forloop.last %}{% if "/" in lien %}<a href="{{ lien }}">{{ libelle }}</a>{% else %}<a href="{% url lien %}">{{ libelle }}</a>{% endif %}{% elif forloop.last %}<strong>{{ libelle }}</strong>{% else %}{{ libelle }}{% endif %}{% endfor %}

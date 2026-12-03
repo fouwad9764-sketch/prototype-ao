@@ -1,0 +1,4 @@
+<article class="carte avis {% if avis.statut == 'Écarté' %}ecarte{% endif %}" id="avis-{{ avis.pk }}">
+  <div class="corps"><div class="titre">{{ avis.titre }}</div><div class="discret">{% if avis.statut == 'Écarté' %}Écarté. Tu le retrouves dans le filtre « Écartés ».{% else %}Remis dans les avis à traiter.{% endif %}</div></div>
+  <div class="actions"><button class="btn" hx-post="{% url 'marches:avis_ecarter' avis.pk %}" hx-target="#avis-{{ avis.pk }}" hx-swap="outerHTML swap:250ms">{% if avis.statut == 'Écarté' %}Annuler{% else %}Écarter{% endif %}</button></div>
+</article>

@@ -1,0 +1,94 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}{{ d.nom }}{% endblock %}
+{% block fil %} › Marchés publics › {% if d.a_travailler %}<a href="{% url 'marches:dossiers' %}">Dossiers</a>{% else %}<a href="{% url 'marches:suivi' %}">Suivi</a>{% endif %} › <strong>{{ d.nom }}</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <div style="flex:1;min-width:0">
+    <h1>{{ d.nom }}</h1>
+    <div style="font-size:14px;color:var(--texte-2)">Client : {% if d.client %}<a href="{{ d.client.get_absolute_url }}">{{ d.client.nom }}</a>{% else %}<strong style="color:var(--danger)">à rattacher</strong>{% endif %}
+      · Acheteur : {{ d.acheteur|default:"—" }} · Date limite : {% if d.date_limite %}<strong {% if d.date_limite|urgent and d.a_travailler %}style="color:var(--alerte)"{% endif %}>{{ d.date_limite|date:"j F Y" }} ({{ d.date_limite|jours }})</strong>{% else %}—{% endif %}
+      · <span class="etiquette {{ d.statut|classe }}">{{ d.statut }}</span></div>
+  </div>
+  <a class="btn" href="{% url 'marches:dossier_modifier' d.pk %}">Renommer / changer de client</a>
+  <a class="btn" href="{% url 'marches:suivi_dossier' d.pk %}">Journal</a>
+</div>
+
+{% if not d.a_travailler %}<p class="encadre">Ce dossier est « {{ d.statut }} » : tout le travail de réponse est considéré comme fait. Son suivi se passe dans <a href="{% url 'marches:suivi_dossier' d.pk %}">Suivi</a>.</p>{% endif %}
+
+<nav class="phases" aria-label="Étapes du dossier">
+{% for ph in phases %}
+  <a href="?phase={{ ph }}" class="phase {% if ph == phase %}active{% elif ph in phases_faites %}faite{% endif %}">
+    <span class="rond">{% if ph in phases_faites and ph != phase %}✓{% else %}{{ forloop.counter }}{% endif %}</span>
+    <span><strong>{{ forloop.counter }}. {{ ph }}</strong><br><span class="sous">{% if ph == "Analyser" %}DCE · fiche client · go / no-go{% elif ph == "Rédiger" %}DC1 / DC2 · mémoire · devis{% else %}conformité · dépôt{% endif %}</span></span>
+  </a>
+{% endfor %}
+</nav>
+
+<div class="pastilles">
+{% for p in pastilles %}
+  <form method="post" action="{% url 'marches:dossier_etape' d.pk p.code %}">{% csrf_token %}
+    <input type="hidden" name="suite" value="{{ request.get_full_path }}">
+    <button class="pastille {% if p.faite %}faite{% endif %}" type="submit" {% if p.code == 'go' or p.code == 'dce' or not d.a_travailler %}disabled title="Se met à jour tout seul"{% else %}title="Toucher pour cocher ou décocher"{% endif %}>{% if p.faite %}✓ {% endif %}{{ p.libelle }}</button>
+  </form>
+{% endfor %}
+</div>
+
+<div class="col-large">
+  <section class="carte pile">
+  {% if phase == "Analyser" %}
+    <h2>Analyser</h2>
+    <p>1. Range le DCE (règlement, CCTP, CCAP…) dans le dossier.</p>
+    {% include "marches/_ajout_piece.html" with categorie="DCE reçu" %}
+    <p class="mt">2. Vérifie la fiche du client : {% if d.client %}<a href="{{ d.client.get_absolute_url }}">ouvrir la fiche de {{ d.client.nom }}</a> (documents : {{ d.client.statut_coffre }}){% else %}rattache d'abord un client.{% endif %}</p>
+    <p class="mt">3. Décide go ou no-go{% if not avis %} :{% else %} avec l'aide de l'IA ci-dessous.{% endif %}</p>
+    {% if d.statut == 'En analyse' %}
+    {% if not avis %}<div class="barre">
+      <form method="post" action="{% url 'marches:dossier_statut' d.pk %}">{% csrf_token %}<input type="hidden" name="statut" value="Go"><button class="btn principal" type="submit">Go</button></form>
+      <form method="post" action="{% url 'marches:dossier_statut' d.pk %}">{% csrf_token %}<input type="hidden" name="statut" value="No-go"><button class="btn" type="submit">No-go</button></form>
+    </div>{% endif %}
+    {% else %}
+    <p><span class="etiquette {{ d.statut|classe }}">Décision : {% if d.statut == 'No-go' %}No-go{% else %}Go{% endif %}</span> <a class="btn" href="?phase=Rédiger">Passer à Rédiger →</a></p>
+    {% endif %}
+  {% elif phase == "Rédiger" %}
+    <h2>Rédiger</h2>
+    <p>Remplis les DC1 / DC2, demande au client ce qui manque, puis rédige le mémoire technique partie par partie. Range ensuite les pièces finales dans « Pièces déposées » et coche les pastilles.</p>
+    {% include "marches/_ajout_piece.html" with categorie="Pièces déposées" %}
+  {% else %}
+    <h2>Déposer</h2>
+    <p>Lis les contrôles plus bas, coche la check-list, télécharge le ZIP de dépôt, dépose sur la plateforme, puis range l'accusé de réception.</p>
+    <h3 style="font-size:16px;margin:4px 0">Check-list des exigences</h3>
+    {% if exigences %}
+      <p class="discret">Créée au passage en « Go »{% if exigences_rc %} à partir des exigences du RC lues par l'IA{% endif %}. [À VALIDER] : relis-la avec le règlement de consultation.</p>
+      {% if exigences_rc and d.a_travailler %}<form method="post" action="{% url 'marches:analyse_checklist' d.pk %}">{% csrf_token %}<button class="btn petit" type="submit">Reprendre les exigences du RC lues par l'IA</button></form>{% endif %}
+      <div class="pile" style="gap:6px">{% for e in exigences %}{% include "marches/_exigence.html" %}{% endfor %}</div>
+    {% else %}
+      <p class="discret">Elle se crée toute seule quand le dossier passe en « Go ».</p>
+    {% endif %}
+    <h3 style="font-size:16px;margin:12px 0 4px">Dépôt</h3>
+    <p>Range l'accusé de réception de la plateforme, puis indique la date de dépôt.</p>
+    {% include "marches/_ajout_piece.html" with categorie="Preuves de dépôt" %}
+    <form method="post" action="{% url 'marches:dossier_statut' d.pk %}" class="barre mt">{% csrf_token %}
+      <input type="hidden" name="statut" value="Déposé">
+      <label style="margin:0">Déposé le <input type="date" name="date_depot" value="{% now 'Y-m-d' %}" style="width:auto"></label>
+      <button class="btn principal" type="submit">Marquer comme déposé</button>
+    </form>
+  {% endif %}
+  </section>
+
+  <aside class="carte pile">
+    <h2>Pièces du dossier</h2>
+    {% for p in pieces %}<div><a href="{% url 'marches:piece' p.pk %}">{{ p.nom }}</a> <span class="discret">· {{ p.categorie }}</span></div>
+    {% empty %}<p class="discret">Aucune pièce pour l'instant.</p>{% endfor %}
+    <h2 class="mt">Statut</h2>
+    <form method="post" action="{% url 'marches:dossier_statut' d.pk %}" class="pile">{% csrf_token %}
+      {{ statut_form.statut }}
+      <label style="margin:0">Déposé le {{ statut_form.date_depot }}</label>
+      <button class="btn" type="submit">Changer le statut</button>
+    </form>
+    {% if d.notes %}<h2 class="mt">Notes</h2><p style="white-space:pre-line">{{ d.notes }}</p>{% endif %}
+  </aside>
+</div>
+{% if phase == "Analyser" %}<div class="mt">{% include "marches/_analyse.html" %}</div>
+{% elif phase == "Rédiger" %}<div class="mt">{% include "marches/_rediger.html" %}</div>
+{% elif phase == "Déposer" %}<div class="mt pile">{% include "marches/_deposer.html" %}</div>{% endif %}
+{% endblock %}

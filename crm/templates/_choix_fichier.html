@@ -1,0 +1,10 @@
+{% comment %}Bouton « Choisir un fichier » bien visible, qui marche au doigt sur iPad.
+Avec un champ de formulaire : champ=…  Sinon : nom=… ident=… (accept=… facultatif). texte=… facultatif.{% endcomment %}
+{% firstof champ.id_for_label ident as ident_ %}{% firstof champ.html_name nom as nom_ %}{% firstof champ.field.widget.attrs.accept accept "" as accept_ %}
+<div class="choix-fichier">
+  <label class="btn" for="{{ ident_ }}">📄 {{ texte|default:"Choisir un fichier" }}</label>
+  <input type="file" name="{{ nom_ }}" id="{{ ident_ }}" {% if accept_ %}accept="{{ accept_ }}"{% endif %}
+         onchange="this.parentNode.querySelector('.nom-fichier').textContent=this.files.length?this.files[0].name:'Aucun fichier choisi'">
+  <span class="nom-fichier discret">Aucun fichier choisi</span>
+  {% for e in champ.errors %}<div class="erreur">{{ e }}</div>{% endfor %}
+</div>

@@ -1,0 +1,29 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Suivi{% endblock %}
+{% block fil %} › Marchés publics › <strong>Suivi</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <h1 style="margin:0">Suivi</h1>
+  <a class="btn pousse" href="{% url 'marches:compte_rendu' %}">Rédiger un compte rendu client</a>
+  <a class="btn principal" href="{% url 'marches:suivi_import' %}">Importer un dossier déjà déposé (ZIP)</a>
+</div>
+<p class="encadre">Le Suivi fait foi. Un dossier <strong>Déposé, Gagné ou Perdu</strong> a automatiquement « DCE reçu, Go, rédaction, dépôt » cochés et ne réapparaît plus dans Dossiers.</p>
+<div class="barre">
+  <a class="puce-filtre {% if not filtre %}actif{% endif %}" href="?">Tous</a>
+  {% for s in statuts %}<a class="puce-filtre {% if filtre == s %}actif{% endif %}" href="?statut={{ s|urlencode }}">{{ s }}</a>{% endfor %}
+</div>
+<div class="tableau"><table>
+  <thead><tr><th>Dossier</th><th>Client</th><th>Statut</th><th>Avancement (10 étapes)</th><th>Prochaine action</th></tr></thead>
+  <tbody>
+  {% for d, etapes in lignes %}
+    <tr>
+      <td class="nom"><a href="{% url 'marches:suivi_dossier' d.pk %}">{{ d.nom }}</a></td>
+      <td>{{ d.client.nom|default:"—" }}</td>
+      <td><span class="etiquette {{ d.statut|classe }}">{{ d.statut }}</span></td>
+      <td><span class="etapes10" title="{% for e in etapes %}{% if e.faite %}{{ e.libelle }} ✓ {% endif %}{% endfor %}">{% for e in etapes %}<span class="{% if e.faite %}faite{% if d.statut == 'Perdu' %} perdu{% endif %}{% endif %}"></span>{% endfor %}</span></td>
+      <td class="discret">{{ d.prochaine_action|default:"—" }}{% if d.echeance_action %} ({{ d.echeance_action|jours }}){% endif %}</td>
+    </tr>
+  {% empty %}<tr><td colspan="5" class="vide">Aucun dossier.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

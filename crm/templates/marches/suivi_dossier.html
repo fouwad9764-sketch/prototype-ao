@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Suivi · {{ d.nom }}{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'marches:suivi' %}">Suivi</a> › <strong>{{ d.nom }}</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <div style="flex:1;min-width:0"><h1>{{ d.nom }}</h1>
+    <div style="font-size:14px;color:var(--texte-2)">Client : {% if d.client %}<a href="{{ d.client.get_absolute_url }}">{{ d.client.nom }}</a>{% else %}à rattacher{% endif %} · Acheteur : {{ d.acheteur|default:"—" }}{% if d.date_depot %} · Déposé le {{ d.date_depot|date:"d/m/Y" }}{% endif %} · <span class="etiquette {{ d.statut|classe }}">{{ d.statut }}</span></div></div>
+  <a class="btn" href="{% url 'marches:dossier_modifier' d.pk %}">Modifier</a>
+  {% if d.a_travailler %}<a class="btn principal" href="{{ d.get_absolute_url }}">Travailler le dossier</a>{% endif %}
+</div>
+<div class="col-large">
+  <div class="pile">
+    <section class="carte">
+      <h2>Journal</h2>
+      <form method="post" class="pile">{% csrf_token %}
+        <div class="grille-3">{{ form.date }}{{ form.type }}</div>{{ form.texte }}
+        <div><button class="btn principal" type="submit">Ajouter au journal</button></div>
+      </form>
+      <div class="pile mt">{% for ev in journal %}
+        <div style="border-top:1px solid var(--bord-doux);padding-top:8px"><strong>{{ ev.date|date:"d/m/Y" }} · {{ ev.type }}</strong> <span class="discret">— {{ ev.par|default:ev.par_nom }}</span><div style="white-space:pre-line">{{ ev.texte }}</div></div>
+      {% empty %}<p class="discret">Rien pour l'instant.</p>{% endfor %}</div>
+    </section>
+    <section class="carte">
+      <h2>Pièces rangées</h2>
+      {% for categorie, liste in pieces.items %}
+        <h3 style="font-size:15px;margin:10px 0 4px">{{ categorie }} <span class="discret">({{ liste|length }})</span></h3>
+        {% for p in liste %}<div><a href="{% url 'marches:piece' p.pk %}">{{ p.nom }}</a></div>{% endfor %}
+      {% endfor %}
+      <form method="post" enctype="multipart/form-data" action="{% url 'marches:dossier_piece' d.pk %}" class="pile mt">{% csrf_token %}
+        <input type="hidden" name="suite" value="{{ request.get_full_path }}">
+        {{ piece_form.categorie }}{% include "_choix_fichier.html" with nom="fichier" ident="fichier-suivi" %}
+        <div><button class="btn contour" type="submit">Ranger la pièce</button></div>
+      </form>
+    </section>
+  </div>
+  <aside class="pile">
+    <section class="carte">
+      <h2>Les 10 étapes</h2>
+      <ul class="liste-etapes">{% for e in etapes %}
+        <li><form method="post" action="{% url 'marches:dossier_etape' d.pk 'suivi:'|add:e.code %}">{% csrf_token %}
+          <input type="hidden" name="suite" value="{{ request.get_full_path }}">
+          <button class="btn {% if e.faite %}contour{% endif %}" type="submit" {% if e.automatique %}disabled title="Cochée d'après le statut ou les pièces"{% endif %} {% if e.faite %}style="background:var(--ok-doux);border-color:var(--ok-doux);color:var(--ok)"{% endif %}>{% if e.faite %}✓{% else %}○{% endif %} {{ forloop.counter }}. {{ e.libelle }}</button>
+        </form></li>{% endfor %}</ul>
+    </section>
+    <section class="carte">
+      <h2>Statut</h2>
+      <form method="post" action="{% url 'marches:dossier_statut' d.pk %}" class="pile">{% csrf_token %}
+        {{ statut_form.statut }}<label style="margin:0">Déposé le {{ statut_form.date_depot }}</label>
+        <button class="btn" type="submit">Changer le statut</button>
+      </form>
+    </section>
+  </aside>
+</div>
+{% endblock %}

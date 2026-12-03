@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titre %}{{ titre }}{% endblock %}
+{% block fil %} › <a href="{% url 'reglages' %}">Réglages</a> › <strong>{{ titre }}</strong>{% endblock %}
+{% block contenu %}
+<div class="carte" style="max-width:720px">
+  <h1 style="margin-bottom:16px">{{ titre }}</h1>
+  <form method="post" class="pile">{% csrf_token %}
+    {% include "_form.html" %}
+    <div class="barre"><button class="btn principal" type="submit">Enregistrer</button>
+      <a class="btn" href="{% url 'reglages' %}">Annuler</a></div>
+  </form>
+</div>
+{% endblock %}

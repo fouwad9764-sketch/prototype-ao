@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titre %}Connexion{% endblock %}
+{% block fil_complet %}{% endblock %}
+{% block contenu %}
+<div class="carte connexion">
+  <h1 style="color: var(--accent); letter-spacing: .08em">SOLA</h1>
+  <p class="discret">CRM de SOLA CONSEILS</p>
+  <form method="post" class="mt">{% csrf_token %}
+    {% if form.errors %}<p class="erreur">Identifiant ou mot de passe incorrect.</p>{% endif %}
+    <div class="champ"><label for="id_username">Identifiant</label><input type="text" name="username" id="id_username" autocomplete="username" autocapitalize="none" required></div>
+    <div class="champ"><label for="id_password">Mot de passe</label><input type="password" name="password" id="id_password" autocomplete="current-password" required></div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="btn principal" type="submit" style="width:100%">Se connecter</button>
+  </form>
+</div>
+{% endblock %}

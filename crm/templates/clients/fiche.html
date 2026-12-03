@@ -1,0 +1,75 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}{{ c.nom }}{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'clients:liste' %}">Clients</a> › <strong>{{ c.nom }}</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <div><h1>{{ c.nom }}</h1>
+    <div class="discret">{% if c.secteur %}Secteur : {{ c.secteur }} · {% endif %}{% if c.forme %}{{ c.forme }} · {% endif %}{{ c.activite|default:"Activité [À COMPLÉTER]" }}{% if c.mots_cles %} · Mots-clés veille : {{ c.mots_cles }}{% endif %}</div></div>
+  <a class="btn pousse" href="{% url 'marches:dossier_nouveau' %}?client={{ c.pk }}">+ Dossier pour ce client</a>
+  <a class="btn" href="{% url 'clients:modifier' c.pk %}">Modifier la fiche</a>
+</div>
+
+<section class="carte" style="margin-bottom:16px">
+  <h2>Où en est ce client</h2>
+  <div class="grille-3">
+    <div class="tuile"><div class="libelle">Dossiers</div><div class="valeur">{{ nb_en_cours }} en cours · {{ nb_deposes }} déposé{{ nb_deposes|pluralize }}</div>
+      <div class="discret">{{ nb_gagnes }} gagné{{ nb_gagnes|pluralize }} · {{ nb_perdus }} perdu{{ nb_perdus|pluralize }}</div></div>
+    <div class="tuile {% if statut_coffre == 'Complet' %}fond-ok{% else %}fond-alerte{% endif %}"><div class="libelle">Documents</div>
+      <div class="valeur">{{ statut_coffre }}</div>
+      <div class="discret">{% if manquants %}Manque : {{ manquants|join:", " }}{% else %}Prêt pour la veille{% endif %}</div></div>
+    <div class="tuile {% if alertes %}fond-danger{% endif %}"><div class="libelle">Alertes</div><div class="valeur">{{ alertes|length }}</div>
+      <div class="discret">{% for d in alertes %}{{ d.type }} ({{ d.date_fin|jours }}){% if not forloop.last %} · {% endif %}{% empty %}Aucune{% endfor %}</div></div>
+  </div>
+  {% if dossiers %}
+  <div class="mt">{% for d in dossiers %}<div style="padding:6px 0"><a href="{% if d.a_travailler %}{{ d.get_absolute_url }}{% else %}{% url 'marches:suivi_dossier' d.pk %}{% endif %}">{{ d.nom }}</a> <span class="etiquette {{ d.statut|classe }}">{{ d.statut }}</span> <span class="discret">{% if d.date_depot %}déposé le {{ d.date_depot|date:"d/m/Y" }}{% elif d.date_limite %}date limite {{ d.date_limite|date:"d/m/Y" }}{% endif %}</span></div>{% endfor %}</div>
+  {% endif %}
+</section>
+
+<div class="col-large">
+  <section class="carte" id="coffre">
+    <div class="barre"><h2 style="margin:0">Coffre de documents</h2>
+      {% if alertes or manquants %}<a class="btn principal pousse" href="{% url 'clients:relance' c.pk %}">Préparer le mail de relance</a>{% endif %}</div>
+    <div class="tableau" style="border:0"><table style="min-width:0">
+      <thead><tr><th>Document</th><th>Fin de validité</th><th>État</th></tr></thead>
+      <tbody>
+      {% for d in documents %}
+        <tr><td>{% if d.fichier %}<a href="{% url 'clients:document' d.pk %}">{{ d.type }}</a>{% else %}{{ d.type }}{% endif %}
+              {% if d.dossier_source %}<div class="discret">tiré du dossier « {{ d.dossier_source.nom }} »</div>{% endif %}</td>
+            <td>{{ d.date_fin|date:"d/m/Y"|default:"—" }}</td>
+            <td><span class="etiquette {{ d.etat|classe }}">{{ d.etat }}{% if d.etat == "Expire bientôt" %} · {{ d.date_fin|jours }}{% endif %}</span></td></tr>
+      {% empty %}<tr><td colspan="3" class="vide">Aucun document pour l'instant.</td></tr>{% endfor %}
+      </tbody>
+    </table></div>
+    <details class="mt"><summary class="btn">+ Ajouter un document</summary>
+      <form method="post" enctype="multipart/form-data" action="{% url 'clients:document_ajouter' c.pk %}" class="mt">{% csrf_token %}
+        {% with form=form_doc %}{% include "_form.html" %}{% endwith %}
+        <button class="btn principal" type="submit">Ajouter au coffre</button>
+      </form>
+    </details>
+    <p class="discret mt">Les attestations déposées dans un dossier (Kbis, URSSAF, DC1/DC2…) arrivent aussi ici automatiquement.</p>
+  </section>
+  <section class="carte pile">
+    <h2>Chiffre d'affaires</h2>
+    <div class="barre" style="margin:0;justify-content:space-between"><span>N-1</span><strong>{{ c.ca_n1|euros|default:"[À COMPLÉTER]" }}</strong></div>
+    <div class="barre" style="margin:0;justify-content:space-between"><span>N-2</span><strong>{{ c.ca_n2|euros|default:"[À COMPLÉTER]" }}</strong></div>
+    <div class="barre" style="margin:0;justify-content:space-between"><span>N-3</span><strong>{{ c.ca_n3|euros|default:"[À COMPLÉTER]" }}</strong></div>
+    <p class="discret">Pour information (dossiers de candidature, DC2).</p>
+    {% if c.contact %}<h2 class="mt">Contact</h2><p style="white-space:pre-line">{{ c.contact }}</p>{% endif %}
+    {% if c.notes %}<h2 class="mt">Notes</h2><p style="white-space:pre-line">{{ c.notes }}</p>{% endif %}
+  </section>
+</div>
+
+{% with sections=c.sections_fiche %}{% if sections %}
+<section class="carte mt">
+  <details><summary class="btn">Fiche détaillée (reprise de l'ancienne appli)</summary>
+  {% for s in sections %}
+    <h2 class="mt">{{ s.titre }}</h2>
+    {% if s.couples %}{% for k, v in s.couples %}<div style="padding:3px 0"><span class="discret">{{ k }} :</span> {{ v }}</div>{% endfor %}
+    {% elif s.lignes %}<div class="tableau"><table style="min-width:0"><thead><tr>{% for col in s.colonnes %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+      <tbody>{% for l in s.lignes %}<tr>{% for v in l %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+    {% else %}<p style="white-space:pre-line">{{ s.texte }}</p>{% endif %}
+  {% endfor %}
+  </details>
+</section>
+{% endif %}{% endwith %}
+{% endblock %}

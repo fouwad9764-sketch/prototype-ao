@@ -1,0 +1,106 @@
+{% load sola %}
+<div id="analyse" class="pile" {% if analyse and not analyse.finie and not analyse.bloquee %}hx-get="{% url 'marches:analyse_etat' d.pk %}" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+  <section class="carte pile">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Lire le DCE avec l'IA</h2>
+      {% if analyse.finie or analyse.bloquee or not analyse %}
+      <form method="post" action="{% url 'marches:analyse_lancer' d.pk %}" class="pousse" onsubmit="this.querySelector('button').disabled=true">{% csrf_token %}
+        <button class="btn {% if not analyse %}principal{% endif %}" type="submit" {% if not nb_dce %}disabled{% endif %}>{% if analyse %}Relire le DCE{% else %}Lire le DCE avec l'IA{% endif %}</button></form>
+      {% endif %}
+    </div>
+    {% if not nb_dce %}
+      <p class="discret" style="margin:0">Range d'abord les pièces du DCE (RC, CCAP, CCTP, BPU… ou le ZIP complet) avec le bouton ci-dessus.</p>
+    {% elif not analyse %}
+      <p class="discret" style="margin:0">{{ nb_dce }} pièce{{ nb_dce|pluralize }} rangée{{ nb_dce|pluralize }}. L'IA (Mistral, hébergée en France) lit le DCE en arrière-plan, 2 à 5 minutes : fiche flash, exigences de l'acheteur et aide au go / no-go. Tu peux continuer à travailler.</p>
+    {% elif analyse.bloquee %}
+      <p class="encadre" style="margin:0;background:var(--danger-doux);color:var(--danger)">La lecture s'est interrompue (serveur redémarré). Relance-la.</p>
+    {% elif not analyse.finie %}
+      <p class="encadre" style="margin:0"><span class="sablier" aria-hidden="true"></span> Lecture en cours{% if analyse.avancement %} · {{ analyse.avancement }}{% endif %}… La page se met à jour toute seule.</p>
+    {% elif analyse.statut == "Erreur" %}
+      <p class="encadre" style="margin:0;background:var(--danger-doux);color:var(--danger)">{{ analyse.message }}</p>
+    {% else %}
+      <p class="discret" style="margin:0">Lu le {{ analyse.maj_le|date:"j F à H:i" }} · {{ analyse.message }}</p>
+    {% endif %}
+  </section>
+
+  {% if fiche %}
+  <section class="carte pile">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Fiche flash</h2><span class="etiquette alerte">IA · À RELIRE</span></div>
+    <div class="fiche-flash">
+      {% for l in fiche.lignes %}
+      <div class="rubrique {% if l.a_verifier %}a-verifier{% endif %}">
+        <div class="libelle">{{ l.rubrique }}</div>
+        <div class="valeur">{% if l.valeur %}{{ l.valeur }}{% else %}<strong>[À VÉRIFIER]</strong> <span class="discret">non trouvé dans le DCE</span>{% endif %}</div>
+        {% if l.alerte %}<div class="alerte-ia">[À VÉRIFIER] {{ l.alerte }}</div>{% endif %}
+        {% if l.source %}<div class="source">{{ l.source }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% if fiche.vigilance %}<div class="encadre" style="margin:0"><strong>Points de vigilance</strong>
+      <ul style="margin:4px 0 0;padding-left:20px">{% for v in fiche.vigilance %}<li>{{ v }}</li>{% endfor %}</ul></div>{% endif %}
+    <p class="discret" style="margin:0">Chaque information indique d'où elle vient. Ce qui n'est pas dans le DCE est marqué [À VÉRIFIER] : l'IA n'invente rien, et un chiffre introuvable dans le DCE est signalé.</p>
+  </section>
+  {% endif %}
+
+  {% if avis %}
+  <section class="carte pile">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Aide à la décision go / no-go</h2><span class="etiquette alerte">IA · AVIS</span></div>
+    <div class="grille-2" style="gap:14px">
+      <div class="pile" style="gap:6px"><strong>Points forts</strong>
+        {% for p in avis.points_forts %}<div class="point plus">{{ p }}</div>{% empty %}<div class="discret">Aucun relevé.</div>{% endfor %}</div>
+      <div class="pile" style="gap:6px"><strong>Risques et arguments contre</strong>
+        {% for p in avis.points_bloquants %}<div class="point bloquant">{{ p }}</div>{% endfor %}
+        {% for p in avis.arguments_contre %}<div class="point moins">{{ p }}</div>{% endfor %}
+        {% for p in avis.risques %}<div class="point moins">{{ p }}</div>{% endfor %}</div>
+    </div>
+    {% if avis.notation %}<details><summary>Notation détaillée</summary>
+      <div class="tableau" style="border:0;margin-top:8px"><table style="min-width:0"><tbody>
+      {% for n in avis.notation %}<tr><td>{{ n.critere }}</td><td style="white-space:nowrap"><strong>{% if n.note is not None %}{{ n.note }}/5{% else %}—{% endif %}</strong></td><td class="discret">{{ n.justification }}</td></tr>{% endfor %}
+      </tbody></table></div></details>{% endif %}
+    {% if avis.groupement %}<p style="margin:0"><strong>Groupement / sous-traitance :</strong> {{ avis.groupement }}</p>{% endif %}
+    <div class="encadre avis-ia" style="margin:0">Avis de l'IA : <strong>{{ avis.recommandation }}</strong>{% if avis.inverseurs %} · ce qui ferait changer d'avis : {{ avis.inverseurs|join:" ; " }}{% endif %}<br><span class="discret">La décision reste la tienne.</span></div>
+    {% if d.statut == "En analyse" %}
+    <div class="barre" style="margin:0">
+      <form method="post" action="{% url 'marches:dossier_statut' d.pk %}">{% csrf_token %}<input type="hidden" name="statut" value="Go"><button class="btn principal" type="submit">Décider GO</button></form>
+      <form method="post" action="{% url 'marches:dossier_statut' d.pk %}">{% csrf_token %}<input type="hidden" name="statut" value="No-go"><button class="btn" type="submit">Décider NO-GO</button></form>
+    </div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% if charge %}
+  <section class="carte pile">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Temps de travail estimé</h2><span class="etiquette">CALCUL, SANS IA</span></div>
+    {% if charge.nb_lots > 1 %}
+    <form method="get" class="barre" style="margin:0"><input type="hidden" name="phase" value="Analyser">
+      <label for="lots-vises" style="margin:0">Lots visés (sur {{ charge.nb_lots }})</label>
+      <input type="number" id="lots-vises" name="lots" min="1" max="{{ charge.nb_lots }}" value="{{ charge.lots_vises }}" style="width:90px" onchange="this.form.submit()"></form>
+    {% endif %}
+    <div class="tableau" style="border:0"><table style="min-width:0">
+      <thead><tr><th>Poste</th><th style="text-align:right">Heures</th></tr></thead>
+      <tbody>{% for poste, heures, pourquoi in charge.postes %}<tr><td>{{ poste }}<div class="discret">{{ pourquoi }}</div></td><td style="text-align:right;font-variant-numeric:tabular-nums">{{ heures|floatformat:"-1" }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr><th>Total · {{ charge.niveau }}</th><th style="text-align:right">{{ charge.total|floatformat:"-1" }} h</th></tr></tfoot>
+    </table></div>
+    <p style="margin:0" {% if charge.serre or charge.tres_court %}class="encadre" {% endif %}>{% if charge.jours is not None %}{{ charge.jours }} jour{{ charge.jours|pluralize }} ouvré{{ charge.jours|pluralize }} restant{{ charge.jours|pluralize }} avant la date limite du dossier.{% if charge.tres_court %} <strong>Délai très court.</strong>{% elif charge.serre %} <strong>Délai serré : plus de 4 h de travail par jour restant.</strong>{% endif %}{% else %}Indique la date limite du dossier pour voir les jours restants.{% endif %}
+      {% if charge.client_nouveau %}<br><span class="discret">Premier dossier de ce client : 3 h ajoutées pour réunir ses pièces.</span>{% endif %}</p>
+    <p class="discret" style="margin:0">Mêmes règles que l'ancienne appli. Ce sont des temps de référence, à ajuster après les premiers dossiers.</p>
+  </section>
+  {% endif %}
+
+  {% if exigences_rc %}
+  <section class="carte pile">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Ce que demande l'acheteur</h2><span class="etiquette alerte">IA · À VALIDER</span></div>
+    <div class="tableau" style="border:0"><table style="min-width:0">
+      <thead><tr><th>Exigence</th><th>Chez le client</th></tr></thead>
+      <tbody>{% for e in exigences_rc %}<tr>
+        <td>{{ e.exigence }}<div class="discret">{{ e.source }}{% if e.phase %} · {{ e.phase }}{% endif %}{% if e.caractere != "Obligatoire" %} · {{ e.caractere|lower }}{% endif %}</div></td>
+        <td>{% if e.coffre %}<span class="etiquette {{ e.classe }}">{{ e.coffre }}</span>{% else %}<span class="discret">à vérifier</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+    {% if d.statut == "En analyse" %}
+      <p class="discret" style="margin:0">Au « Go », ces exigences remplaceront les 12 lignes générales de la check-list.</p>
+    {% elif d.a_travailler %}
+      <form method="post" action="{% url 'marches:analyse_checklist' d.pk %}">{% csrf_token %}<button class="btn" type="submit">Mettre ces exigences dans la check-list</button></form>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>

@@ -1,0 +1,27 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Dossiers{% endblock %}
+{% block fil %} › Marchés publics › <strong>Dossiers</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <h1 style="margin:0">Dossiers</h1>
+  <form method="get" class="pousse" style="min-width:260px"><input type="search" name="q" value="{{ q }}" placeholder="Dossier, client, acheteur…" aria-label="Chercher un dossier"></form>
+  <a class="btn principal" href="{% url 'marches:dossier_nouveau' %}">+ Nouveau dossier</a>
+</div>
+<p style="font-size:14px;color:var(--texte-2)">Dossiers <strong>à travailler</strong>. Ceux qui sont déposés, gagnés ou perdus sont dans <a href="{% url 'marches:suivi' %}">Suivi</a>.</p>
+<div class="tableau"><table>
+  <thead><tr><th>Dossier</th><th>Client</th><th>Étape</th><th>Date limite</th><th></th></tr></thead>
+  <tbody>
+  {% for d in dossiers %}
+    <tr>
+      <td class="nom">{{ d.nom }}</td>
+      <td>{% if d.client %}{{ d.client.nom }}{% else %}<span style="color:var(--danger);font-weight:600">à rattacher</span>{% endif %}</td>
+      <td><span class="etiquette {% if d.phase != 'Analyser' %}accent{% endif %}">{{ d.phase }}</span></td>
+      <td>{% if d.date_limite %}<span {% if d.date_limite|urgent %}style="color:var(--alerte);font-weight:600"{% endif %}>{{ d.date_limite|date:"j F" }} · {{ d.date_limite|jours }}</span>{% else %}—{% endif %}</td>
+      <td><a class="btn contour petit" href="{{ d.get_absolute_url }}">Ouvrir</a></td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="5" class="vide">Aucun dossier à travailler.</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endblock %}

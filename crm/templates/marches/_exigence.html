@@ -1,0 +1,2 @@
+<button class="btn" style="justify-content:flex-start;text-align:left;{% if e.couverte %}background:var(--ok-doux);border-color:var(--ok-doux);color:var(--ok){% endif %}"
+  hx-post="{% url 'marches:exigence' e.pk %}" hx-swap="outerHTML">{% if e.couverte %}✓{% else %}○{% endif %} {{ e.libelle }}</button>

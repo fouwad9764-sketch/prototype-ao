@@ -1,0 +1,2 @@
+web: gunicorn sola.wsgi --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+postdeploy: python manage.py migrate --noinput && python manage.py creer_admin
