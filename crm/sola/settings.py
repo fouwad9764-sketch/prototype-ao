@@ -48,6 +48,7 @@ INSTALLED_APPS = [
     "noyau",
     "clients",
     "marches",
+    "courrier",
 ]
 
 MIDDLEWARE = [

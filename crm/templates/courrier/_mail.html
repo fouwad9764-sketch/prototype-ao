@@ -1,0 +1,39 @@
+<article class="carte pile mail" id="mail-{{ mail.pk }}">
+  <div class="entete-mail">
+    <div class="barre" style="margin:0;gap:6px">
+      {% if mail.categorie %}<span class="etiquette accent">{{ mail.categorie|upper }}</span>{% endif %}
+      {% if mail.client %}<a class="etiquette ok" href="{{ mail.client.get_absolute_url }}">{{ mail.client.nom }}</a>{% endif %}
+      {% if mail.statut != "À traiter" %}<span class="etiquette">{{ mail.statut|upper }}</span>{% endif %}
+    </div>
+    <span class="discret">{{ mail.recu_le|date:"j F à H:i" }}</span>
+  </div>
+  <div class="objet">{{ mail.objet|default:"(sans objet)" }}</div>
+  <div class="discret">De {% if mail.expediteur_nom and mail.expediteur_nom != mail.expediteur %}{{ mail.expediteur_nom }} &lt;{{ mail.expediteur }}&gt;{% else %}{{ mail.expediteur }}{% endif %}{% if mail.raison %} · {{ mail.raison }}{% endif %}</div>
+  <div class="extrait">{{ mail.extrait }}</div>
+  <details><summary>Lire le mail en entier</summary><div class="corps-complet">{{ mail.corps }}</div></details>
+  {% if mail.pieces_jointes.all %}<div class="barre" style="margin:0;gap:6px">{% for pj in mail.pieces_jointes.all %}<a class="btn petit" href="{% url 'courrier:piece_jointe' pj.pk %}">📎 {{ pj.nom }}</a>{% endfor %}</div>{% endif %}
+  {% if mail.statut == "À traiter" %}
+  <form method="post" action="{% url 'courrier:traiter' mail.pk %}" class="proposition">{% csrf_token %}
+    <label for="d-{{ mail.pk }}">Dossier
+      <select id="d-{{ mail.pk }}" name="dossier">
+        <option value="">— Choisir —</option>
+        {% for d in dossiers %}<option value="{{ d.pk }}" {% if d.pk == mail.dossier_id %}selected{% endif %}>{{ d.nom|truncatechars:60 }}{% if d.client %} ({{ d.client.nom }}){% endif %}</option>{% endfor %}
+      </select></label>
+    <label for="a-{{ mail.pk }}">Action proposée
+      <input type="text" id="a-{{ mail.pk }}" name="action" value="{{ mail.action_proposee }}" maxlength="300"></label>
+    <label for="e-{{ mail.pk }}">Échéance{% if mail.echeance_a_verifier %} <span style="color:var(--danger)">[À VÉRIFIER]</span>{% endif %}
+      <input type="date" id="e-{{ mail.pk }}" name="echeance" value="{{ mail.echeance_proposee|date:'Y-m-d' }}"></label>
+    {% if mail.echeance_a_verifier %}<p class="discret" style="grid-column:1/-1;margin:0">Aucun délai n'est écrit dans le mail : l'échéance est une proposition, vérifie-la.</p>{% endif %}
+    <div class="boutons">
+      <button class="btn principal" type="submit" name="choix" value="action">Valider l'action</button>
+      <button class="btn" type="submit" name="choix" value="journal">Ranger dans le journal seulement</button>
+      <button class="btn lien" type="submit" name="choix" value="ignorer">Ignorer</button>
+    </div>
+  </form>
+  {% else %}
+  <div class="barre" style="margin:0">
+    <span class="discret">{{ mail.statut }} {% if mail.traite_le %}le {{ mail.traite_le|date:"j F" }}{% endif %}{% if mail.traite_par %} par {{ mail.traite_par.get_full_name|default:mail.traite_par.username }}{% endif %}{% if mail.dossier %} · <a href="{% url 'marches:suivi_dossier' mail.dossier.pk %}">{{ mail.dossier.nom|truncatechars:50 }}</a>{% endif %}</span>
+    {% if mail.statut == "Ignoré" %}<form method="post" action="{% url 'courrier:traiter' mail.pk %}" class="pousse">{% csrf_token %}<button class="btn petit" name="choix" value="remettre">Remettre à traiter</button></form>{% endif %}
+  </div>
+  {% endif %}
+</article>

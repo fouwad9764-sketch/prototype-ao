@@ -28,6 +28,20 @@
     <p class="discret">Un compte désactivé ne peut plus se connecter, mais son historique (journal, pièces) est gardé.</p>
   </section>
 {% endif %}
+{% if user.is_superuser %}
+  <section class="carte pile">
+    <h2 style="margin:0">Boîte mail</h2>
+    {% if mail_configure %}
+      <p style="margin:0">Branchée sur <strong>{{ mail_boite }}</strong> ({{ mail_hote }}), en lecture seule.
+        {% if mail_etat.derniere_lecture %}Dernière lecture : {{ mail_etat.derniere_lecture|date:"j F à H:i" }}.{% else %}Pas encore lue.{% endif %}</p>
+      {% if mail_etat.derniere_erreur %}<p class="fond-danger" style="margin:0;padding:10px;border-radius:10px"><strong>Erreur :</strong> {{ mail_etat.derniere_erreur }}</p>{% endif %}
+    {% else %}
+      <p style="margin:0">Pas encore branchée. Sur Scalingo, onglet <strong>Environment</strong>, ajoute <code>IMAP_HOST</code>, <code>IMAP_USER</code> et <code>IMAP_PASSWORD</code>.</p>
+    {% endif %}
+    <p class="discret" style="margin:0">Le mot de passe de la boîte ne s'affiche jamais ici et ne doit jamais être envoyé par mail ou par chat.</p>
+    <div><a class="btn" href="{% url 'courrier:liste' %}">Ouvrir le courrier</a></div>
+  </section>
+{% endif %}
   <section class="carte pile">
     <h2>Mon compte</h2>
     <p class="discret" style="margin:0">{{ user.get_full_name|default:user.username }} · identifiant « {{ user.username }} »</p>

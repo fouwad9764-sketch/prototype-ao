@@ -144,7 +144,13 @@ def reglages(request):
         messages.success(request, "Ton mot de passe est changé.")
         return redirect("reglages")
     comptes = get_user_model().objects.order_by("-is_active", "first_name", "username") if request.user.is_superuser else []
-    return render(request, "noyau/reglages.html", {"form_mdp": form_mdp, "comptes": comptes, "espace": "reglages"})
+    from courrier.models import EtatBoite
+    from courrier.releve import configure, reglages as reglages_mail
+    r = reglages_mail()
+    return render(request, "noyau/reglages.html", {
+        "form_mdp": form_mdp, "comptes": comptes, "espace": "reglages",
+        "mail_configure": configure(), "mail_boite": r["utilisateur"], "mail_hote": r["hote"],
+        "mail_etat": EtatBoite.objects.order_by("-derniere_lecture").first()})
 
 
 @admin_seulement

@@ -1,0 +1,34 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Courrier{% endblock %}
+{% block fil %} › <strong>Courrier</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <h1 style="margin:0">Courrier</h1>
+  {% if configure %}
+  <form method="post" action="{% url 'courrier:relever' %}" class="pousse" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Lecture en cours…'">{% csrf_token %}
+    <button class="btn principal" type="submit">Relever maintenant</button></form>
+  {% endif %}
+</div>
+{% if not configure %}
+<section class="carte pile fond-alerte">
+  <h2 style="margin:0">La boîte mail n'est pas encore branchée</h2>
+  <p style="margin:0">Il faut ajouter sur Scalingo (application, onglet <strong>Environment</strong>) : <code>IMAP_HOST</code>, <code>IMAP_USER</code> et <code>IMAP_PASSWORD</code>. Le mot de passe se tape uniquement là, jamais dans un mail ou un chat.</p>
+</section>
+{% else %}
+<p class="discret">Boîte lue : {{ boite }} · lecture seule (rien n'est supprimé ni marqué « lu »)
+  {% if etat.derniere_lecture %} · dernière lecture {{ etat.derniere_lecture|timesince }}{% endif %} · relève automatique toutes les 30 minutes.</p>
+{% if etat.derniere_erreur %}<div class="carte fond-danger" style="margin-bottom:12px"><strong>Dernière lecture en échec :</strong> {{ etat.derniere_erreur }}</div>{% endif %}
+{% endif %}
+<div class="barre">
+  <a class="puce-filtre {% if onglet == 'a_traiter' %}actif{% endif %}" href="?vue=a_traiter">À traiter · {{ nb_a_traiter }}</a>
+  <a class="puce-filtre {% if onglet == 'traites' %}actif{% endif %}" href="?vue=traites">Traités et ignorés</a>
+  <span class="pousse discret">Seuls les mails utiles sont gardés : clients connus, plateformes de marchés, demandes.</span>
+</div>
+<div class="pile">
+{% for mail in mails %}
+  {% include "courrier/_mail.html" %}
+{% empty %}
+  <div class="carte vide">{% if onglet == 'a_traiter' %}Rien à traiter. Bravo !{% else %}Aucun mail traité pour l'instant.{% endif %}</div>
+{% endfor %}
+</div>
+{% endblock %}

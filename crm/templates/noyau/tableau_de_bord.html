@@ -23,6 +23,12 @@
         <div class="detail">{% for c, d in alertes|slice:":4" %}<a href="{{ c.get_absolute_url }}">{{ c.nom }}</a> : {{ d.type }} ({{ d.date_fin|jours }}){% if not forloop.last %} · {% endif %}{% empty %}Aucun{% endfor %}</div></div>
       <a class="btn lien" href="{% url 'clients:liste' %}">Voir</a>
     </div>
+    <div class="ligne-journee fond-accent">
+      <span class="nombre" data-compteur>{{ nb_mails_a_traiter|default:0 }}</span>
+      <div class="corps"><strong>Mails à traiter</strong>
+        <div class="detail">Demandes, attributions, compléments reçus dans la boîte</div></div>
+      <a class="btn lien" href="{% url 'courrier:liste' %}">Voir</a>
+    </div>
     <div class="ligne-journee">
       <span class="nombre" data-compteur>{{ relances|length }}</span>
       <div class="corps"><strong>Résultats à relancer</strong>

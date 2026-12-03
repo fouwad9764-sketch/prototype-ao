@@ -210,3 +210,17 @@ label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
   details[open] > :not(summary) { animation: sola-glisse .25s ease-out both; }
   #panneau-journal:not([hidden]) { animation: sola-glisse .25s ease-out both; }
 }
+
+/* Courrier */
+.badge-compte { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px;
+  background: var(--danger); color: #fff; font-size: 12px; font-weight: 700; margin-left: 4px; }
+.mail .entete-mail { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+.mail .objet { font-weight: 600; font-size: 17px; overflow-wrap: anywhere; }
+.mail .extrait { color: var(--texte-2); font-size: 15px; overflow-wrap: anywhere; }
+.mail details summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+.mail .corps-complet { white-space: pre-line; font-size: 14px; background: var(--neutre-doux); border-radius: 10px; padding: 12px; margin-top: 8px; max-height: 420px; overflow: auto; overflow-wrap: anywhere; }
+.mail .proposition { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: end;
+  background: var(--accent-doux); border-radius: 12px; padding: 12px; }
+.mail .proposition label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--texte-2); min-width: 0; }
+.mail .proposition select, .mail .proposition input { width: 100%; min-height: 44px; font-size: 16px; box-sizing: border-box; }
+.mail .proposition .boutons { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }

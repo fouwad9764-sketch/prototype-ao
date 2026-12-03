@@ -21,6 +21,7 @@ urlpatterns = [
     path("reprise/lancer/", noyau.reprise_lancer, name="reprise_lancer"),
     path("clients/", include("clients.urls")),
     path("marches-publics/", include("marches.urls")),
+    path("courrier/", include("courrier.urls")),
     path("administration/", admin.site.urls),
 ]
 if settings.DEBUG:

@@ -14,6 +14,7 @@
   <a class="espace {% if espace == 'accueil' %}actif{% endif %}" href="{% url 'tableau_de_bord' %}">Tableau de bord</a>
   <a class="espace {% if espace == 'clients' %}actif{% endif %}" href="{% url 'clients:liste' %}">Clients</a>
   <a class="espace {% if vue %}actif{% endif %}" href="{% url 'marches:veille' %}">Marchés publics</a>
+  <a class="espace {% if espace == 'courrier' %}actif{% endif %}" href="{% url 'courrier:liste' %}">Courrier{% if nb_mails_a_traiter %} <span class="badge-compte">{{ nb_mails_a_traiter }}</span>{% endif %}</a>
   {% if poles_inactifs %}<span class="bientot">{% for p in poles_inactifs %}{{ p.nom }}{% if not forloop.last %} · {% endif %}{% endfor %}<span class="badge-bientot">bientôt</span></span>{% endif %}
   <span class="droite"><a class="btn lien petit {% if espace == 'reglages' %}actif{% endif %}" href="{% url 'reglages' %}">Réglages</a>{{ user.prenom }}
     <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button class="btn lien petit" type="submit">Se déconnecter</button></form>
