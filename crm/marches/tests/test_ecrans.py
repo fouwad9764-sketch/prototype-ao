@@ -108,3 +108,30 @@ class Ecrans(TestCase):
         self.assertContains(r, "Écarté")
         avis.refresh_from_db()
         self.assertEqual(avis.statut, Avis.ECARTE)
+
+
+class CorrectionsDu3Decembre(TestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+
+    def test_avis_depasse_hors_de_a_traiter_et_bouton_fichier(self):
+        from datetime import date, timedelta
+
+        from marches.models import Avis
+        Avis.objects.create(source="BOAMP", reference="1", titre="Avis passé", date_limite=date.today() - timedelta(days=1))
+        Avis.objects.create(source="BOAMP", reference="2", titre="Avis à venir", date_limite=date.today() + timedelta(days=20))
+        page = self.client.get("/marches-publics/veille/")
+        self.assertNotContains(page, "Avis passé")
+        self.assertContains(page, "Avis à venir")
+        self.assertContains(page, "À traiter · 1")
+        self.assertContains(page, 'class="choix-fichier"')
+        self.assertNotContains(page, 'Bouton « Choisir')
+        self.assertContains(page, 'accept=".pdf,application/pdf"')
+
+    def test_libelle_date_depassee(self):
+        from datetime import date, timedelta
+
+        from marches import regles
+        p = regles.priorite(date.today() - timedelta(days=1), "Complet")
+        self.assertIn("date limite dépassée", p.raisons_ko)

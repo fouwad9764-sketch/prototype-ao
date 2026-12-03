@@ -129,3 +129,24 @@ class JournalFMM(TestCase):
             lecture.refresh_from_db()
         self.assertEqual(lecture.statut, "Erreur")
         self.assertIn("Mistral", lecture.message)
+
+
+class NettoyageAvisRepris(TestCase):
+    def test_titre_ted_raccourci_et_doublon_retire(self):
+        import importlib
+
+        from django.apps import apps as vraies_apps
+
+        from clients.models import Client
+        boamp = Avis.objects.create(source="BOAMP", reference="26-1", titre="MAITRE D'ŒUVRE DE LA CASERNE",
+                                    date_limite=date(2026, 12, 2))
+        ted = Avis.objects.create(source="TED", reference="825986-2026",
+                                  titre="France – Services d'architecture – MAITRE D'ŒUVRE DE LA CASERNE",
+                                  date_limite=date(2026, 12, 2))
+        c = Client.objects.create(nom="Infinity")
+        ted.clients_rapproches.add(c)
+        autre = Avis.objects.create(source="TED", reference="9-2026", titre="France – Nettoyage – Bureaux")
+        importlib.import_module("marches.migrations.0005_nettoyage_avis_ted_repris").nettoyer(vraies_apps, None)
+        self.assertFalse(Avis.objects.filter(pk=ted.pk).exists())
+        self.assertEqual(list(boamp.clients_rapproches.all()), [c])
+        self.assertEqual(Avis.objects.get(pk=autre.pk).titre, "Bureaux")

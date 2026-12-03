@@ -28,7 +28,7 @@
       {% endfor %}
       <form method="post" enctype="multipart/form-data" action="{% url 'marches:dossier_piece' d.pk %}" class="pile mt">{% csrf_token %}
         <input type="hidden" name="suite" value="{{ request.get_full_path }}">
-        {{ piece_form.categorie }}<input type="file" name="fichier" required aria-label="Fichier">
+        {{ piece_form.categorie }}{% include "_choix_fichier.html" with nom="fichier" ident="fichier-suivi" %}
         <div><button class="btn contour" type="submit">Ranger la pièce</button></div>
       </form>
     </section>

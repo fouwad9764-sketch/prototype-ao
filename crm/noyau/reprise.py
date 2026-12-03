@@ -24,6 +24,7 @@ from clients.models import TYPES_DOCUMENT, Client, DocumentCoffre
 from marches import regles
 from marches.models import Avis, Dossier, EtapeFaite, Evenement, Piece
 from marches.sources.commun import lire_date, lire_montant
+from marches.sources.ted import _titre as ted_titre
 
 from .models import ParametreRepris
 
@@ -266,7 +267,8 @@ def reprendre_avis(ancienne: AncienneBase, clients: dict, bilan: Bilan) -> None:
             bilan.deja_repris += 1
             continue
         avis = Avis.objects.create(
-            source=source, reference=ref[:200], titre=(a.get("intitule") or "[Intitulé à compléter]")[:500],
+            source=source, reference=ref[:200],
+            titre=((ted_titre(a.get("intitule")) if source == "TED" else a.get("intitule")) or "[Intitulé à compléter]")[:500],
             acheteur=str(a.get("acheteur", ""))[:300], date_limite=lire_date(a.get("date_limite")),
             montant=lire_montant(a.get("montant")),
             lien=a["plateforme"][:500] if str(a.get("plateforme", "")).startswith("http") else "",

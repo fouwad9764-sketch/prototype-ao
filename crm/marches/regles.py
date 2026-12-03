@@ -191,6 +191,8 @@ def priorite(date_limite: date | None, statut_coffre: str, *, delai_min: int = 1
         ko.append("date limite inconnue")
     elif j >= delai_min:
         ok.append(f"J-{j}")
+    elif j < 0:
+        ko.append("date limite dépassée")
     else:
         ko.append(f"moins de {delai_min} jours (J-{j})")
 

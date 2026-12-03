@@ -21,6 +21,13 @@ from .veille import annoter
 
 
 # ---------- Veille ----------
+def a_traiter(avis):
+    """Nouveaux et retenus, sans les nouveaux dont la date limite est déjà passée."""
+    from django.db.models import Q
+    return avis.filter(Q(statut=Avis.RETENU) | Q(statut=Avis.NOUVEAU) & (Q(date_limite__isnull=True) |
+                                                                       Q(date_limite__gte=date.today())))
+
+
 def veille(request):
     filtre = request.GET.get("filtre", "a_traiter")
     avis = Avis.objects.all()
@@ -31,13 +38,13 @@ def veille(request):
     elif filtre == "ecartes":
         avis = avis.filter(statut=Avis.ECARTE)
     else:
-        avis = avis.filter(statut__in=[Avis.NOUVEAU, Avis.RETENU])
+        avis = a_traiter(avis)
     annotes = sorted(annoter(avis), key=lambda a: (not a.prioritaire, a.avis.date_limite or date.max))
     if request.GET.get("prioritaires"):
         annotes = [a for a in annotes if a.prioritaire]
     compteurs = {
         "jour": Avis.objects.filter(repere_le__date=date.today()).count(),
-        "a_traiter": Avis.objects.filter(statut__in=[Avis.NOUVEAU, Avis.RETENU]).count(),
+        "a_traiter": a_traiter(Avis.objects.all()).count(),
         "retenus": Avis.objects.filter(statut=Avis.DOSSIER_CREE).count(),
         "ecartes": Avis.objects.filter(statut=Avis.ECARTE).count(),
     }

@@ -3,9 +3,9 @@
 {% for f in form %}
   <div class="champ {% if f.widget_type == 'textarea' or f.name == 'nom' or f.name == 'titre' or f.name == 'archive' %}large{% endif %}">
     <label for="{{ f.id_for_label }}">{{ f.label }}</label>
-    {{ f }}
+    {% if f.widget_type == "file" or f.widget_type == "clearablefile" %}{% include "_choix_fichier.html" with champ=f %}{% else %}{{ f }}{% endif %}
     {% if f.help_text %}<div class="aide">{{ f.help_text }}</div>{% endif %}
-    {% for e in f.errors %}<div class="erreur">{{ e }}</div>{% endfor %}
+    {% if f.widget_type != "file" and f.widget_type != "clearablefile" %}{% for e in f.errors %}<div class="erreur">{{ e }}</div>{% endfor %}{% endif %}
   </div>
 {% endfor %}
 </div>

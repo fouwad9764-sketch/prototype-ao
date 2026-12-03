@@ -6,14 +6,17 @@
   {% include "marches/_onglets.html" %}
   <form method="post" action="{% url 'marches:veille_actualiser' %}" class="pousse" onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='Consultation en cours…'">{% csrf_token %}
     <button class="btn principal" type="submit">Actualiser BOAMP + TED</button></form>
-  <details><summary class="btn">Ajouter le journal FMM (PDF)</summary>
-    <form method="post" enctype="multipart/form-data" action="{% url 'marches:journal_envoyer' %}" class="carte pile mt" style="position:absolute;right:28px;z-index:5;max-width:420px">{% csrf_token %}
-      {{ journal_form.fichier }}
-      <p class="discret">L'IA lit les pages d'annonces en arrière-plan (1 à 3 minutes). Tu peux continuer à travailler.</p>
-      <button class="btn principal" type="submit">Envoyer le journal</button>
-    </form></details>
+  <button class="btn" type="button" onclick="var p=document.getElementById('panneau-journal');p.hidden=!p.hidden">Ajouter le journal FMM (PDF)</button>
   <a class="btn" href="{% url 'marches:avis_nouveau' %}">+ Avis à la main</a>
 </div>
+<section class="carte pile" id="panneau-journal" {% if not journal_form.errors %}hidden{% endif %} style="margin-bottom:16px">
+  <h2 style="margin:0">Journal FMM</h2>
+  <form method="post" enctype="multipart/form-data" action="{% url 'marches:journal_envoyer' %}" class="pile">{% csrf_token %}
+    {% include "_choix_fichier.html" with champ=journal_form.fichier texte="Choisir le journal (PDF)" %}
+    <p class="discret">L'IA lit les pages d'annonces en arrière-plan (1 à 3 minutes). Tu peux continuer à travailler.</p>
+    <div><button class="btn principal" type="submit">Envoyer le journal</button></div>
+  </form>
+</section>
 {% for l in lectures %}{% include "marches/_lecture.html" %}{% endfor %}
 <div class="barre">
   <a class="puce-filtre {% if filtre == 'a_traiter' %}actif{% endif %}" href="?filtre=a_traiter">À traiter · {{ compteurs.a_traiter }}</a>
