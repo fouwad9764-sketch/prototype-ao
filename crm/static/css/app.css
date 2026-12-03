@@ -175,3 +175,38 @@ label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
 
 /* Un élément masqué reste masqué, même avec une classe qui l'affiche (.pile, .carte…). */
 [hidden] { display: none !important; }
+
+/* ===== Animations : discrètes et rapides. Coupées si l'iPad est réglé sur « Réduire les animations ». ===== */
+@keyframes sola-apparait { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes sola-glisse { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes sola-disparait { to { opacity: 0; transform: translateY(-6px); height: 0; margin: 0; padding-block: 0; } }
+@keyframes sola-coche { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+@keyframes sola-jauge { from { width: 0; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  main.page > *, .pile > .carte, .grille-2 > *, .grille-3 > *, .col-large > * { animation: sola-apparait .35s ease-out both; }
+  .pile > .carte:nth-child(2), .grille-2 > :nth-child(2), .grille-3 > :nth-child(2), .col-large > :nth-child(2) { animation-delay: .05s; }
+  .pile > .carte:nth-child(3), .grille-3 > :nth-child(3) { animation-delay: .1s; }
+  .pile > .carte:nth-child(4) { animation-delay: .15s; }
+  .pile > .carte:nth-child(n+5) { animation-delay: .2s; }
+  .ligne-journee { animation: sola-apparait .35s ease-out both; }
+  .ligne-journee:nth-child(3) { animation-delay: .06s; } .ligne-journee:nth-child(4) { animation-delay: .12s; }
+  .ligne-journee:nth-child(5) { animation-delay: .18s; }
+
+  .btn, .pastille, .puce-filtre, .phase, .onglets a { transition: transform .12s ease, background-color .2s ease, box-shadow .2s ease, border-color .2s ease, opacity .2s ease; }
+  .btn:active:not(:disabled), .pastille:active:not(:disabled), .puce-filtre:active { transform: scale(.97); }
+  .carte.avis, .ligne-journee { transition: box-shadow .2s ease, transform .2s ease; }
+  @media (hover: hover) { .carte.avis:hover, .ligne-journee:hover { box-shadow: 0 6px 18px rgba(11, 94, 120, .10); } }
+
+  .pastille.faite { animation: sola-coche .35s ease-out; }
+  .jauge > span { animation: sola-jauge .9s cubic-bezier(.2, .7, .2, 1) both; transition: width .6s ease; }
+  .messages li { animation: sola-glisse .3s ease-out both; }
+  .messages li.success, .messages li.info { animation: sola-glisse .3s ease-out both, sola-disparait .4s ease-in 7s forwards; overflow: hidden; }
+
+  /* Échanges HTMX (écarter un avis, cocher une exigence…) */
+  .htmx-swapping { opacity: 0; transform: translateX(16px); transition: opacity .25s ease, transform .25s ease; }
+  .htmx-added { animation: sola-apparait .3s ease-out both; }
+  [hx-post].htmx-request, form.htmx-request .btn { opacity: .6; }
+  details[open] > :not(summary) { animation: sola-glisse .25s ease-out both; }
+  #panneau-journal:not([hidden]) { animation: sola-glisse .25s ease-out both; }
+}

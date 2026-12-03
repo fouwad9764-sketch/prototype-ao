@@ -29,5 +29,21 @@
   {% if messages %}<ul class="messages">{% for m in messages %}<li class="{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>{% endif %}
   {% block contenu %}{% endblock %}
 </main>
+<script>
+/* Les chiffres du tableau de bord se remplissent au chargement (sauf « Réduire les animations »). */
+(function () {
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll("[data-compteur]").forEach(function (el) {
+    var fin = parseInt(el.textContent, 10);
+    if (!(fin > 0)) return;
+    var debut = performance.now(), duree = Math.min(900, 300 + fin * 60);
+    (function pas(t) {
+      var x = Math.min(1, (t - debut) / duree);
+      el.textContent = Math.round(fin * (1 - Math.pow(1 - x, 3)));
+      if (x < 1) requestAnimationFrame(pas);
+    })(debut);
+  });
+})();
+</script>
 </body>
 </html>

@@ -26,7 +26,7 @@
         </select>{% endif %}
         <button class="btn {% if a.prioritaire %}principal{% else %}contour{% endif %}" type="submit">Retenir → créer le dossier</button>
       </form>
-      <button class="btn" hx-post="{% url 'marches:avis_ecarter' a.avis.pk %}" hx-target="#avis-{{ a.avis.pk }}" hx-swap="outerHTML">{% if a.avis.statut == 'Écarté' %}Remettre{% else %}Écarter{% endif %}</button>
+      <button class="btn" hx-post="{% url 'marches:avis_ecarter' a.avis.pk %}" hx-target="#avis-{{ a.avis.pk }}" hx-swap="outerHTML swap:250ms">{% if a.avis.statut == 'Écarté' %}Remettre{% else %}Écarter{% endif %}</button>
     {% endif %}
   </div>
 </article>
