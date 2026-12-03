@@ -258,3 +258,58 @@ class AnalyseDCE(models.Model):
         """Lecture interrompue (redémarrage du serveur) : plus de nouvelles depuis 15 minutes."""
         from django.utils import timezone
         return not self.finie and self.maj_le and (timezone.now() - self.maj_le).total_seconds() > 900
+
+
+class Redaction(models.Model):
+    """Travail de rédaction d'un dossier : grille de notation du RC, mail au client, rapports DC1 / DC2."""
+
+    LIBRE, EN_COURS, ERREUR = "", "En cours", "Erreur"
+
+    dossier = models.OneToOneField(Dossier, on_delete=models.CASCADE, related_name="redaction")
+    grille = TexteChiffre(blank=True, help_text="Critères et sous-critères notés du RC, en JSON.")
+    plan_statut = models.CharField(max_length=20, blank=True)
+    plan_message = models.CharField(max_length=300, blank=True)
+    mail_objet = TexteChiffre(blank=True)
+    mail_corps = TexteChiffre(blank=True)
+    mail_statut = models.CharField(max_length=20, blank=True)
+    mail_message = models.CharField(max_length=300, blank=True)
+    rapport_dc = TexteChiffre(blank=True, help_text="Ce qui a été rempli dans les DC1 / DC2, en JSON.")
+    maj_le = models.DateTimeField(auto_now=True)
+
+    @property
+    def grille_data(self) -> dict:
+        return AnalyseDCE._json(self.grille, {})
+
+    @property
+    def rapport_dc_data(self) -> dict:
+        return AnalyseDCE._json(self.rapport_dc, {})
+
+
+class PartieMemoire(models.Model):
+    """Une partie du mémoire technique : un sous-critère noté du RC."""
+
+    A_REDIGER, EN_COURS, A_RELIRE, VALIDEE, ERREUR = "À rédiger", "En rédaction", "À relire", "Validée", "Erreur"
+
+    dossier = models.ForeignKey(Dossier, on_delete=models.CASCADE, related_name="memoire")
+    ordre = models.PositiveSmallIntegerField(default=0)
+    titre = models.CharField(max_length=300)
+    critere = models.CharField("critère noté", max_length=300, blank=True)
+    points = models.CharField(max_length=20, blank=True)
+    attendus = models.TextField("ce que l'acheteur apprécie", blank=True)
+    consigne = models.TextField("ta consigne pour l'IA", blank=True)
+    texte = TexteChiffre(blank=True)
+    sources = models.CharField(max_length=500, blank=True)
+    alertes = models.TextField(blank=True, help_text="Chiffres du texte introuvables dans les documents, un par ligne.")
+    statut = models.CharField(max_length=20, default=A_REDIGER)
+    message = models.CharField(max_length=300, blank=True)
+    maj_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["ordre", "pk"]
+
+    def liste_alertes(self) -> list[str]:
+        return [a for a in self.alertes.splitlines() if a.strip()]
+
+    def nb_a_completer(self) -> int:
+        import re
+        return len(re.findall(r"\[À (?:COMPLÉTER|VALIDER)", self.texte or ""))

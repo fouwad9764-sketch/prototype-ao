@@ -51,9 +51,8 @@
     {% endif %}
   {% elif phase == "Rédiger" %}
     <h2>Rédiger</h2>
-    <p>Prépare la candidature (DC1 / DC2), le mémoire technique et le devis, puis range-les dans « Pièces déposées ». Coche les pastilles au fur et à mesure.</p>
+    <p>Remplis les DC1 / DC2, demande au client ce qui manque, puis rédige le mémoire technique partie par partie. Range ensuite les pièces finales dans « Pièces déposées » et coche les pastilles.</p>
     {% include "marches/_ajout_piece.html" with categorie="Pièces déposées" %}
-    <p class="discret">L'aide à la rédaction (IA Mistral) et l'export Word arrivent au lot 3.</p>
   {% else %}
     <h2>Déposer</h2>
     <h3 style="font-size:16px;margin:4px 0">Check-list des exigences</h3>
@@ -88,5 +87,6 @@
     {% if d.notes %}<h2 class="mt">Notes</h2><p style="white-space:pre-line">{{ d.notes }}</p>{% endif %}
   </aside>
 </div>
-{% if phase == "Analyser" %}<div class="mt">{% include "marches/_analyse.html" %}</div>{% endif %}
+{% if phase == "Analyser" %}<div class="mt">{% include "marches/_analyse.html" %}</div>
+{% elif phase == "Rédiger" %}<div class="mt">{% include "marches/_rediger.html" %}</div>{% endif %}
 {% endblock %}

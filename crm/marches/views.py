@@ -1,3 +1,4 @@
+import re
 import zipfile
 from datetime import date
 
@@ -14,9 +15,9 @@ from datetime import timedelta
 
 from django.utils import timezone
 
-from . import dce, regles, services, veille_import
+from . import dce, redaction, regles, services, veille_import
 from .forms import AvisForm, DossierForm, EvenementForm, ImportForm, JournalForm, PieceForm, StatutForm
-from .models import Avis, Dossier, Exigence, LectureJournal, Piece
+from .models import Avis, Dossier, Exigence, LectureJournal, PartieMemoire, Piece, Redaction
 from .veille import annoter
 
 
@@ -152,7 +153,7 @@ def dossier(request, pk):
     if phase not in regles.PHASES:
         phase = d.phase()
     pieces = list(d.pieces.all())
-    return render(request, "marches/dossier.html", {**contexte_analyse(request, d),
+    return render(request, "marches/dossier.html", {**contexte_analyse(request, d), **contexte_redaction(d),
         "d": d, "pastilles": pastilles, "phase": phase, "phases": regles.PHASES,
         "phase_courante": d.phase(), "pastilles_phase": [p for p in pastilles if p.phase == phase],
         "phases_faites": {ph for ph in regles.PHASES if all(p.faite for p in pastilles if p.phase == ph)},
@@ -202,6 +203,122 @@ def analyse_checklist(request, pk):
     else:
         messages.info(request, "La check-list contient déjà ces exigences.")
     return redirect(f"{d.get_absolute_url()}?phase=Déposer")
+
+
+# ---------- Lot 3b : Rédiger ----------
+def contexte_redaction(d) -> dict:
+    r = getattr(d, "redaction", None) if hasattr(d, "redaction") else None
+    parties = list(d.memoire.all())
+    mail = None
+    if r and r.mail_corps:
+        dest = redaction.adresse_client(d.client)
+        mail = {"objet": r.mail_objet, "corps": r.mail_corps, "destinataire": dest,
+                "lien": redaction.lien_mailto(dest, r.mail_objet, r.mail_corps)}
+    en_cours = bool(r and Redaction.EN_COURS in (r.plan_statut, r.mail_statut)) or any(
+        p.statut == PartieMemoire.EN_COURS for p in parties)
+    return {"redac": r, "parties": parties, "mail": mail, "redaction_en_cours": en_cours,
+            "formulaires_dc": redaction.formulaires_du_dce(d), "rapport_dc": r.rapport_dc_data if r else {},
+            "a_demander": redaction.elements_a_obtenir(d),
+            "points_total": sum(float(p.points.replace(",", ".")) for p in parties
+                                if p.points.replace(",", ".").replace(".", "", 1).isdigit()),
+            "nb_validees": sum(1 for p in parties if p.statut == PartieMemoire.VALIDEE)}
+
+
+def _vers_rediger(d, ancre=""):
+    return redirect(f"{d.get_absolute_url()}?phase=Rédiger{'#' + ancre if ancre else ''}")
+
+
+def redaction_etat(request, pk):
+    d = get_object_or_404(Dossier.objects.select_related("client"), pk=pk)
+    return render(request, "marches/_rediger.html", {"d": d, **contexte_redaction(d)})
+
+
+@require_POST
+def dc_remplir(request, pk):
+    d = get_object_or_404(Dossier.objects.select_related("client"), pk=pk)
+    pme = {"oui": True, "non": False}.get(request.POST.get("pme"))
+    try:
+        rapport = redaction.remplir_dc(d, lots=request.POST.get("lots", "unique"), lot_txt=request.POST.get("lot_txt", ""),
+                                       pme=pme, assurance=bool(request.POST.get("assurance")), par=request.user)
+        manque = sum(len(x["a_completer"]) + len(x["absent"]) for x in rapport.values())
+        messages.success(request, f"{', '.join(x['nom'] for x in rapport.values())} rempli(s) et rangé(s) dans "
+                                  f"« Pièces déposées »" + (f" · {manque} point(s) à compléter à la main." if manque else "."))
+    except ValueError as exc:
+        messages.error(request, str(exc))
+    return _vers_rediger(d, "dc")
+
+
+@require_POST
+def mail_preparer(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    redaction.lancer_mail(d, request.user)
+    return _vers_rediger(d, "mail")
+
+
+@require_POST
+def mail_enregistrer(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    r = redaction.redaction(d)
+    r.mail_objet = request.POST.get("objet", "").strip()[:300]
+    r.mail_corps = request.POST.get("corps", "").strip()
+    r.save()
+    messages.success(request, "Brouillon enregistré. « Ouvrir dans Mail » prend la version enregistrée.")
+    return _vers_rediger(d, "mail")
+
+
+@require_POST
+def plan_construire(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    if not d.pieces.filter(categorie="DCE reçu").exists():
+        messages.error(request, "Range d'abord le RC dans le dossier (étape Analyser).")
+    else:
+        redaction.lancer_plan(d)
+    return _vers_rediger(d, "memoire")
+
+
+@require_POST
+def partie_ajouter(request, pk):
+    d = get_object_or_404(Dossier, pk=pk)
+    titre = request.POST.get("titre", "").strip()
+    if titre:
+        PartieMemoire.objects.create(dossier=d, titre=titre[:300], ordre=d.memoire.count(),
+                                     points=request.POST.get("points", "").strip()[:20])
+    return _vers_rediger(d, "memoire")
+
+
+@require_POST
+def partie_action(request, pk):
+    p = get_object_or_404(PartieMemoire.objects.select_related("dossier", "dossier__client"), pk=pk)
+    action = request.POST.get("action")
+    if action == "rediger":
+        p.consigne = request.POST.get("consigne", p.consigne).strip()
+        p.save(update_fields=["consigne"])
+        redaction.lancer_partie(p)
+    elif action == "enregistrer":
+        p.texte = request.POST.get("texte", "").strip()
+        p.consigne = request.POST.get("consigne", p.consigne).strip()
+        redaction.verifier_texte(p)
+        p.statut = PartieMemoire.A_RELIRE if p.texte else PartieMemoire.A_REDIGER
+        p.save()
+        messages.success(request, f"« {p.titre} » enregistrée.")
+    elif action == "valider" and p.texte:
+        p.statut = PartieMemoire.A_RELIRE if p.statut == PartieMemoire.VALIDEE else PartieMemoire.VALIDEE
+        p.save(update_fields=["statut", "maj_le"])
+    elif action == "supprimer":
+        p.delete()
+    return _vers_rediger(p.dossier, f"partie-{pk}" if action != "supprimer" else "memoire")
+
+
+def memoire_exporter(request, pk):
+    d = get_object_or_404(Dossier.objects.select_related("client"), pk=pk)
+    if not d.memoire.exists():
+        raise Http404
+    from django.http import HttpResponse
+    nom = "Memoire_technique_" + re.sub(r"[^\w]+", "_", d.client.nom if d.client else d.nom).strip("_")[:40] + ".docx"
+    reponse = HttpResponse(redaction.exporter_memoire(d),
+                           content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    reponse["Content-Disposition"] = f'attachment; filename="{nom}"'
+    return reponse
 
 
 def dossier_modifier(request, pk):

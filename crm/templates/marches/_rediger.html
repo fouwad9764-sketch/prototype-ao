@@ -1,0 +1,118 @@
+<div id="rediger" class="pile" {% if redaction_en_cours %}hx-get="{% url 'marches:redaction_etat' d.pk %}" hx-trigger="every 5s" hx-select="#rediger" hx-swap="outerHTML"{% endif %}>
+
+  {# ---------- DC1 / DC2 ---------- #}
+  <section class="carte pile" id="dc">
+    <div class="barre" style="margin:0"><h2 style="margin:0">DC1 et DC2</h2><span class="etiquette">REMPLIS DEPUIS LA FICHE CLIENT</span></div>
+    {% if formulaires_dc %}
+      <p class="discret" style="margin:0">Formulaires trouvés dans le DCE : {% for code, p in formulaires_dc.items %}{{ p.nom }}{% if not forloop.last %} · {% endif %}{% endfor %}. Les réponses sont écrites en gras bleu ; ce qui manque est marqué [À COMPLÉTER] et surligné en jaune.</p>
+      <form method="post" action="{% url 'marches:dc_remplir' d.pk %}" class="filtres" style="background:none;border:0;padding:0">{% csrf_token %}
+        <label for="dc-lots">Candidature
+          <select id="dc-lots" name="lots"><option value="unique">Marché non alloti</option><option value="tous">Tous les lots</option><option value="lot">Un ou des lots précis</option></select></label>
+        <label for="dc-lot-txt">N° de lot (si lots précis)<input type="text" id="dc-lot-txt" name="lot_txt" placeholder="ex. 2"></label>
+        <label for="dc-pme">Le client est une PME ?
+          <select id="dc-pme" name="pme"><option value="">Je ne sais pas</option><option value="oui">Oui</option><option value="non">Non</option></select></label>
+        <div class="ligne-fin">
+          <label class="case" for="dc-assurance"><input type="checkbox" id="dc-assurance" name="assurance" value="1"> Cocher l'assurance décennale (travaux)</label>
+          <button class="btn principal" type="submit">Remplir {% if formulaires_dc.dc1 %}DC1{% endif %}{% if formulaires_dc.dc1 and formulaires_dc.dc2 %} et {% endif %}{% if formulaires_dc.dc2 %}DC2{% endif %}</button>
+        </div>
+      </form>
+    {% else %}
+      <p style="margin:0">Aucun DC1 ou DC2 en Word dans le DCE. Range celui fourni par l'acheteur (ou le modèle officiel du ministère, en .docx) dans « DCE reçu », avec DC1 ou DC2 dans son nom.</p>
+    {% endif %}
+    {% for code, r in rapport_dc.items %}
+      <div class="encadre" style="margin:0">
+        <strong><a href="{% url 'marches:piece' r.piece %}">Télécharger {{ r.nom }}</a></strong> · {{ r.ok }} rubrique{{ r.ok|pluralize }} remplie{{ r.ok|pluralize }}
+        {% if r.a_completer or r.absent %}<ul style="margin:6px 0 0;padding-left:20px">
+          {% for t in r.a_completer %}<li><strong>[À COMPLÉTER]</strong> {{ t }}</li>{% endfor %}
+          {% for t in r.absent %}<li>{{ t }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+    {% endfor %}
+    {% if rapport_dc %}<p class="discret" style="margin:0">Relis les deux formulaires avant signature : rien n'est inventé, mais tout doit être vérifié.</p>{% endif %}
+  </section>
+
+  {# ---------- Mail au client ---------- #}
+  <section class="carte pile" id="mail">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Mail au client</h2><span class="etiquette alerte">IA · BROUILLON</span>
+      {% if redac.mail_statut != "En cours" %}<form method="post" action="{% url 'marches:mail_preparer' d.pk %}" class="pousse">{% csrf_token %}
+        <button class="btn {% if not mail %}principal{% endif %}" type="submit" {% if not a_demander %}disabled{% endif %}>{% if mail %}Refaire le brouillon{% else %}Préparer le mail{% endif %}</button></form>{% endif %}
+    </div>
+    {% if redac.mail_statut == "En cours" %}<p class="encadre" style="margin:0"><span class="sablier" aria-hidden="true"></span> Rédaction du brouillon…</p>
+    {% elif redac.mail_statut == "Erreur" %}<p class="encadre" style="margin:0;background:var(--danger-doux);color:var(--danger)">{{ redac.mail_message }}</p>{% endif %}
+    {% if not a_demander and not mail %}<p class="discret" style="margin:0">Lis d'abord le DCE (étape Analyser) : le mail reprend ce qui manque chez le client.</p>
+    {% elif a_demander and not mail %}<p class="discret" style="margin:0">{{ a_demander|length }} élément{{ a_demander|length|pluralize }} à demander au client d'après la lecture du DCE.</p>{% endif %}
+    {% if mail %}
+    <form method="post" action="{% url 'marches:mail_enregistrer' d.pk %}" class="pile" style="gap:8px">{% csrf_token %}
+      <label for="mail-objet" style="margin:0">Objet<input type="text" id="mail-objet" name="objet" value="{{ mail.objet }}"></label>
+      <label for="mail-corps" style="margin:0">Message<textarea id="mail-corps" name="corps" rows="14">{{ mail.corps }}</textarea></label>
+      <div class="barre" style="margin:0">
+        <a class="btn principal" href="{{ mail.lien }}">Ouvrir dans Mail</a>
+        <button class="btn" type="submit">Enregistrer mes modifications</button>
+        <span class="discret">{% if mail.destinataire %}Pour : {{ mail.destinataire }}{% else %}Aucune adresse dans la fiche client : tu la choisiras dans Mail.{% endif %}</span>
+      </div>
+    </form>
+    <p class="discret" style="margin:0">Rien n'est envoyé sans toi : le bouton ouvre ton application Mail avec le brouillon enregistré, et c'est toi qui envoies.</p>
+    {% endif %}
+  </section>
+
+  {# ---------- Mémoire technique ---------- #}
+  <section class="carte pile" id="memoire">
+    <div class="barre" style="margin:0"><h2 style="margin:0">Mémoire technique</h2><span class="etiquette alerte">IA · PLAN CALÉ SUR LA NOTATION DU RC</span>
+      {% if parties %}<a class="btn pousse" href="{% url 'marches:memoire_exporter' d.pk %}">Exporter le mémoire (Word)</a>{% endif %}
+    </div>
+    {% if redac.plan_statut == "En cours" %}<p class="encadre" style="margin:0"><span class="sablier" aria-hidden="true"></span> Lecture de la grille de notation du RC…</p>
+    {% elif redac.plan_statut == "Erreur" %}<p class="encadre" style="margin:0;background:var(--danger-doux);color:var(--danger)">{{ redac.plan_message }}</p>
+    {% elif redac.plan_message %}<p class="encadre" style="margin:0">{{ redac.plan_message }}</p>{% endif %}
+    {% if not parties %}
+      <p style="margin:0">Le plan suit les sous-critères notés du RC, avec leur poids. Chaque partie se rédige ensuite à partir du DCE et de la fiche client. Tu relis, tu modifies, tu valides.</p>
+      {% if redac.plan_statut != "En cours" %}<form method="post" action="{% url 'marches:plan_construire' d.pk %}">{% csrf_token %}<button class="btn principal" type="submit">Construire le plan depuis le RC</button></form>{% endif %}
+    {% else %}
+      <p class="discret" style="margin:0">{{ parties|length }} partie{{ parties|length|pluralize }}{% if points_total %} · {{ points_total|floatformat:"-1" }} points en jeu{% endif %} · {{ nb_validees }} validée{{ nb_validees|pluralize }}. L'IA n'écrit qu'à partir de la fiche client et du DCE : complète la fiche (références, équipe, moyens, qualifications) pour un meilleur mémoire.</p>
+    {% endif %}
+
+    {% for p in parties %}
+    <details class="partie" id="partie-{{ p.pk }}" {% if p.statut == "En rédaction" or p.statut == "Erreur" or p.liste_alertes %}open{% endif %}>
+      <summary>
+        <span class="titre-partie">{{ forloop.counter }}. {{ p.titre }}</span>
+        <span class="discret">{% if p.points %}{{ p.points }} points{% else %}points non indiqués{% endif %}{% if p.nb_a_completer %} · {{ p.nb_a_completer }} [À COMPLÉTER]{% endif %}{% if p.liste_alertes %} · {{ p.liste_alertes|length }} chiffre{{ p.liste_alertes|length|pluralize }} à vérifier{% endif %}</span>
+        <span class="etiquette {% if p.statut == 'Validée' %}ok{% elif p.statut == 'À relire' %}alerte{% elif p.statut == 'Erreur' %}danger{% endif %}">{{ p.statut|upper }}</span>
+      </summary>
+      <div class="pile" style="gap:10px;padding-top:10px">
+        {% if p.attendus %}<div class="discret"><strong>Ce que l'acheteur apprécie :</strong> {{ p.attendus }}</div>{% endif %}
+        {% if p.statut == "En rédaction" %}<p class="encadre" style="margin:0"><span class="sablier" aria-hidden="true"></span> Rédaction en cours (1 à 2 minutes)…</p>
+        {% else %}
+        {% if p.statut == "Erreur" %}<p class="encadre" style="margin:0;background:var(--danger-doux);color:var(--danger)">{{ p.message }}</p>{% endif %}
+        {% for a in p.liste_alertes %}<div class="point bloquant"><strong>Garde-fou :</strong> {{ a }} À vérifier ou à retirer.</div>{% endfor %}
+        <form method="post" action="{% url 'marches:partie_action' p.pk %}" class="pile" style="gap:8px">{% csrf_token %}
+          <label for="consigne-{{ p.pk }}" style="margin:0">Ta consigne pour l'IA (facultatif)
+            <input type="text" id="consigne-{{ p.pk }}" name="consigne" value="{{ p.consigne }}" placeholder="ex. insister sur la sécurité des riverains"></label>
+          {% if p.texte or p.statut != "À rédiger" %}
+          <label for="texte-{{ p.pk }}" style="margin:0">Texte <span class="discret">(### pour un intertitre, | pour un tableau)</span>
+            <textarea id="texte-{{ p.pk }}" name="texte" rows="16">{{ p.texte }}</textarea></label>
+          {% if p.sources %}<div class="discret">Sources : {{ p.sources }}</div>{% endif %}
+          {% endif %}
+          <div class="barre" style="margin:0">
+            <button class="btn {% if not p.texte %}principal{% endif %}" type="submit" name="action" value="rediger" {% if p.texte %}onclick="var c=document.getElementById('confirme-{{ p.pk }}');if(!c.checked){c.parentNode.style.color='var(--danger)';return false}"{% endif %}>{% if p.texte %}Réécrire avec l'IA{% else %}Rédiger avec l'IA{% endif %}</button>
+            {% if p.texte %}
+            <button class="btn" type="submit" name="action" value="enregistrer">Enregistrer mes modifications</button>
+            <button class="btn {% if p.statut != 'Validée' %}principal{% endif %}" type="submit" name="action" value="valider">{% if p.statut == "Validée" %}Retirer la validation{% else %}Valider cette partie{% endif %}</button>
+            <label class="case" for="confirme-{{ p.pk }}" style="font-size:13px"><input type="checkbox" id="confirme-{{ p.pk }}"> cocher pour que l'IA remplace mon texte</label>
+            {% endif %}
+            <button class="btn lien pousse" type="submit" name="action" value="supprimer" onclick="var c=document.getElementById('suppr-{{ p.pk }}');if(!c.checked){c.parentNode.style.color='var(--danger)';return false}">Retirer</button>
+            <label class="case" for="suppr-{{ p.pk }}" style="font-size:13px"><input type="checkbox" id="suppr-{{ p.pk }}"> cocher pour retirer</label>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+
+    {% if parties %}
+    <form method="post" action="{% url 'marches:partie_ajouter' d.pk %}" class="barre" style="margin:0">{% csrf_token %}
+      <input type="text" name="titre" placeholder="Ajouter une partie (ex. Démarche environnementale)" aria-label="Titre de la partie à ajouter" style="flex:1;min-width:200px">
+      <input type="text" name="points" placeholder="points" aria-label="Points" style="width:90px">
+      <button class="btn" type="submit">Ajouter</button>
+    </form>
+    {% if redac.plan_statut != "En cours" %}<form method="post" action="{% url 'marches:plan_construire' d.pk %}">{% csrf_token %}<button class="btn lien" type="submit">Relire la grille du RC (les parties déjà rédigées sont gardées)</button></form>{% endif %}
+    {% endif %}
+  </section>
+</div>
