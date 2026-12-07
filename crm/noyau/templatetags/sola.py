@@ -39,3 +39,9 @@ def euros(valeur):
     if valeur in (None, ""):
         return ""
     return f"{int(valeur):,}".replace(",", " ") + " €"
+
+
+@register.filter
+def get(dico, cle):
+    """Valeur d'un dictionnaire dans un gabarit : {{ d|get:cle }}."""
+    return dico.get(cle) if hasattr(dico, "get") else None

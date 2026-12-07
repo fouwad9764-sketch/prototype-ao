@@ -1,0 +1,8 @@
+{% load sola %}<tr id="ligne-{{ l.mp.pk }}">
+  <td><a class="nom" href="{% url 'rh:fiche' l.c.pk %}">{{ l.c.nom }}</a><div class="discret">{{ l.p.code }}{% if l.p.nom_referent %} · {{ l.p.nom_referent }}{% endif %}</div><div class="action-courte">{% include "rh/_action_paie.html" %}</div></td>
+  {% for code, court in etapes %}{% with e=l.etats|get:code %}
+  <td class="case-etape"><form method="post" action="{% url 'rh:cocher' l.mp.pk code %}" hx-post="{% url 'rh:cocher' l.mp.pk code %}" hx-target="#ligne-{{ l.mp.pk }}" hx-swap="outerHTML">{% csrf_token %}<input type="hidden" name="vue" value="paie"><input type="hidden" name="suite" value="{{ request.get_full_path }}">
+    <button type="submit" class="coche {{ e }}" title="{{ court }} : {% if e == 'fait' %}fait — toucher pour décocher{% elif e == 'retard' %}en retard{% else %}à faire{% endif %}" aria-label="{{ court }} : {% if e == 'fait' %}fait{% elif e == 'retard' %}en retard{% else %}à faire{% endif %}">{% if e == 'fait' %}✓{% elif e == 'retard' %}✕{% else %}○{% endif %}</button></form></td>
+  {% endwith %}{% endfor %}
+  <td class="action">{% include "rh/_action_paie.html" %}</td>
+</tr>

@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Clients RH{% endblock %}
+{% block fil %} › RH › <strong>Clients RH</strong>{% endblock %}
+{% block contenu %}
+<div class="barre"><h1 style="margin:0">Clients RH</h1>
+  <a class="btn principal pousse" href="{% url 'rh:client_nouveau' %}">+ Ajouter un client RH</a></div>
+<form class="barre" method="get"><input type="search" name="q" value="{{ q }}" placeholder="Rechercher un client" style="max-width:360px"><button class="btn" type="submit">Rechercher</button></form>
+<div class="tableau">
+  <table>
+    <thead><tr><th>Client</th><th>Prestation</th><th>Statut</th><th>Référent</th><th>Tarif</th><th>Dernière intervention</th><th>Prochaine échéance</th></tr></thead>
+    <tbody>
+    {% for c in clients %}{% for p in c.prestations.all %}
+      <tr {% if p.statut != 'Active' %}style="opacity:.6"{% endif %}>
+        <td>{% if forloop.first %}<a class="nom" href="{% url 'rh:fiche' c.pk %}">{{ c.nom }}</a>{% if c.id_cegid %}<div class="discret">Cegid {{ c.id_cegid }}</div>{% endif %}{% endif %}</td>
+        <td><span class="etiquette accent" title="{{ p.libelle }}">{{ p.code }}</span></td>
+        <td>{% if p.statut == 'Active' %}<span class="etiquette ok">Active</span>{% else %}<span class="etiquette">{{ p.statut }}</span>{% endif %}</td>
+        <td>{{ p.nom_referent|default:"—" }}</td>
+        <td>{% if p.tarif %}{{ p.tarif|euros }}{% else %}—{% endif %}</td>
+        <td>{% if p.derniere_intervention %}{{ p.derniere_intervention|date:"j/m/Y" }}<div class="discret">{{ p.derniere_intervention_quoi }}</div>{% else %}—{% endif %}</td>
+        <td>{% if p.prochaine_echeance %}<span {% if p.prochaine_echeance < aujourd_hui %}style="color:var(--danger);font-weight:600"{% endif %}>{{ p.prochaine_echeance|date:"j/m/Y" }}</span><div class="discret">{{ p.prochaine_echeance_quoi }}</div>{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}{% empty %}
+      <tr><td colspan="7" class="vide">Aucun client RH pour l'instant. <a href="{% url 'rh:importer' %}">Importe le fichier de suivi</a> ou ajoute un client.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

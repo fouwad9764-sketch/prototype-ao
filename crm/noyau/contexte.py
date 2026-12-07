@@ -6,9 +6,9 @@ def espaces(request):
     if not request.user.is_authenticated:
         return {}
     codes = request.user.codes_poles()
-    ctx = {"acces_marches": "marches-publics" in codes,
+    ctx = {"acces_marches": "marches-publics" in codes, "acces_rh": "rh" in codes,
            "poles_inactifs": [p for p in Pole.objects.all()
-                              if not p.actif and p.code != "marches-publics" and p.code in codes]}
+                              if not p.actif and p.code not in ("marches-publics", "rh") and p.code in codes]}
     if ctx["acces_marches"]:
         from courrier.models import Mail
         ctx["nb_mails_a_traiter"] = Mail.objects.filter(statut=Mail.A_TRAITER).count()

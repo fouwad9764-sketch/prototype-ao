@@ -1,0 +1,71 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Importer le fichier de suivi{% endblock %}
+{% block fil %} › <a href="{% url 'rh:paie' %}">RH</a> › <strong>Importer le fichier de suivi</strong>{% endblock %}
+{% block contenu %}
+<h1>Importer le fichier de suivi</h1>
+{% if form %}
+<div class="carte pile" style="max-width:820px">
+  <p style="margin:0">Le fichier Excel « Suivi clients par prestation », tel que vous le tenez aujourd'hui. L'appli lit la feuille « Suivi prestations actualisé » (ou « Suivi prestations »).</p>
+  <p class="encadre" style="margin:0">D'abord un <strong>essai</strong> : l'appli te montre ce qu'elle a compris, rien n'est enregistré. Les données vont dans la base de l'appli, chiffrée et hébergée en France, jamais dans le code.</p>
+  <form method="post" enctype="multipart/form-data" class="pile">{% csrf_token %}
+    <input type="hidden" name="etape" value="essai">
+    {% include "_choix_fichier.html" with champ=form.fichier texte="Choisir le fichier Excel" %}
+    {% for e in form.non_field_errors %}<div class="erreur">{{ e }}</div>{% endfor %}
+    <div><button class="btn principal" type="submit">Lancer l'essai</button></div>
+  </form>
+  <p class="discret" style="margin:0">Tu peux réimporter le fichier plus tard : les prestations déjà présentes sont mises à jour, pas dupliquées.</p>
+</div>
+{% else %}
+<form method="post" class="pile">{% csrf_token %}
+  <input type="hidden" name="etape" value="confirmer">
+  <div class="grille-4">
+    <div class="tuile fond-ok"><div class="valeur">{{ nb_nouveaux }}</div><div class="libelle">clients nouveaux</div></div>
+    <div class="tuile"><div class="valeur">{{ nb_relies }}</div><div class="libelle">déjà dans l'appli (reliés)</div></div>
+    <div class="tuile {% if nb_proches %}fond-alerte{% endif %}"><div class="valeur">{{ nb_proches }}</div><div class="libelle">noms proches à vérifier</div></div>
+    <div class="tuile"><div class="valeur">{{ nb_prestations }}</div><div class="libelle">prestations</div></div>
+  </div>
+
+  {% if referents %}
+  <section class="carte pile">
+    <h2 style="margin:0">Référents du fichier</h2>
+    <p class="discret" style="margin:0">À quel compte de l'appli correspond chaque référent ?</p>
+    {% for r in referents %}
+    <div class="barre" style="margin:0"><label for="ref{{ r.i }}" style="min-width:220px"><strong>{{ r.nom }}</strong></label>
+      <select id="ref{{ r.i }}" name="referent_{{ r.i }}" style="max-width:320px">
+        <option value="">— aucun compte —</option>
+        {% for u in comptes %}<option value="{{ u.pk }}" {% if r.devine == u %}selected{% endif %}>{{ u.get_full_name|default:u.username }}</option>{% endfor %}
+      </select></div>
+    {% endfor %}
+  </section>
+  {% endif %}
+
+  <div class="tableau">
+    <table>
+      <thead><tr><th>Ligne</th><th>Client</th><th>Prestation(s)</th><th>Statut</th><th>Ce que fera l'appli</th></tr></thead>
+      <tbody>
+      {% for l in plan %}
+        <tr {% if l.action == 'proche' %}class="fond-alerte"{% endif %}>
+          <td class="discret">{{ l.n }}</td>
+          <td class="nom">{{ l.donnees.nom }}{% if l.donnees.id_cegid %}<div class="discret">Cegid {{ l.donnees.id_cegid }}</div>{% endif %}</td>
+          <td>{% for code in l.donnees.codes %}<span class="etiquette accent">{{ code }}</span> {% empty %}—{% endfor %}</td>
+          <td>{{ l.donnees.statut|default:"—" }}</td>
+          <td>{% if l.action == 'relie' %}Relier à « {{ l.client.nom }} »
+              {% elif l.action == 'nouveau' %}Créer le client
+              {% else %}
+                <label for="choix{{ l.n }}" class="discret">Nom proche d'un client existant :</label>
+                <select id="choix{{ l.n }}" name="choix_{{ l.n }}">
+                  <option value="">Ne pas importer cette ligne</option>
+                  {% for c in l.proches %}<option value="relier:{{ c.pk }}">Relier à « {{ c.nom }} »</option>{% endfor %}
+                  <option value="creer">Créer un nouveau client</option>
+                </select>
+              {% endif %}
+              {% for a in l.alertes %}<div class="discret" style="color:var(--alerte)">{{ a }}</div>{% endfor %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="barre"><button class="btn principal" type="submit">Importer pour de vrai</button><a class="btn" href="{% url 'rh:importer' %}">Annuler</a></div>
+</form>
+{% endif %}
+{% endblock %}

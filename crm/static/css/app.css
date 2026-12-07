@@ -284,3 +284,27 @@ details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; f
 .champ label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
   padding: 0 14px; border: 1px solid var(--bord, #c9d3d7); border-radius: 10px; font-weight: 500; cursor: pointer; }
 .champ input[type=checkbox] { width: 22px; height: 22px; margin: 0; }
+
+/* Pôle RH : tableau « Paie du mois » */
+.grille-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .grille-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tableau th.centre, .case-etape { text-align: center; }
+.tableau table.paie { min-width: 900px; }
+.tableau table.paie td { padding: 8px 10px; }
+.case-etape form { margin: 0; }
+.coche { width: 44px; height: 44px; border-radius: 10px; border: 1px solid var(--bord); background: var(--surface);
+  font-size: 18px; font-weight: 700; color: var(--gris); cursor: pointer; font-family: inherit; }
+.coche.fait { background: var(--ok-doux); color: var(--ok); border-color: transparent; }
+.coche.retard { background: var(--danger-doux); color: var(--danger); border-color: transparent; }
+.paie .action { min-width: 220px; font-size: 14px; }
+.paie .action-courte { display: none; font-size: 13px; margin-top: 4px; }
+@media (max-width: 1000px) {
+  .tableau table.paie { min-width: 0; }
+  .paie th.action, .paie td.action { display: none; }
+  .paie .action-courte { display: block; }
+  .tableau table.paie td, .tableau table.paie th { padding: 8px 4px; }
+  .paie .coche { width: 40px; height: 40px; }
+}
+.etape-rh { display: flex; gap: 12px; align-items: center; padding: 8px 10px; border-radius: 10px; }
+.etape-rh.retard { background: var(--danger-doux); }
+.etape-rh .corps { flex: 1; }

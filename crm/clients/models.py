@@ -30,6 +30,7 @@ class Client(models.Model):
     nom = models.CharField(max_length=200, unique=True)
     forme = models.CharField("forme juridique", max_length=60, blank=True)
     siret = models.CharField(max_length=20, blank=True)
+    id_cegid = models.CharField("identifiant Cegid", max_length=30, blank=True, db_index=True)
     activite = models.CharField("activité", max_length=300, blank=True)
     secteur = models.CharField(max_length=80, blank=True, help_text="Sert à filtrer la veille (BTP, nettoyage…).")
     mots_cles = models.TextField("mots-clés de veille", blank=True,
@@ -165,3 +166,69 @@ class DocumentCoffre(models.Model):
         if j <= ALERTE_JOURS:
             return "Expire bientôt"
         return "Valable"
+
+
+# ---------- Prestations souscrites (communes à tous les pôles) ----------
+# Catalogue de SOLA CONSEILS (référentiel du fichier « Suivi clients par prestation »).
+CATALOGUE = {
+    "P01": ("Appui mensuel à la gestion administrative comptable et RH (préparation, conseils, suivi)", "rh"),
+    "P02": ("Appui mensuel à la gestion RH (conseils, suivi)", "rh"),
+    "P03": ("Mission d'accompagnement RH (sans suivi)", "rh"),
+    "P04": ("Accompagnement individuel pour piloter votre entreprise avec clarté et confiance", ""),
+    "P05": ("Déclaration chiffre d'affaires (mensuel / trimestriel)", "compta"),
+    "P06": ("Autres prestations", ""),
+}
+CODES_RH = [c for c, (_, pole) in CATALOGUE.items() if pole == "rh"]
+
+
+class Prestation(models.Model):
+    """Une prestation souscrite par un client (une ligne du fichier de suivi)."""
+
+    TYPES = [(t, t) for t in ("Mensuelle", "Ponctuelle", "Autre")]
+    PERIODICITES = [(t, t) for t in ("Mensuelle", "Trimestrielle", "Ponctuelle", "Autre")]
+    STATUTS = [(t, t) for t in ("À qualifier", "Active", "En attente", "Suspendue", "Terminée")]
+    FACTURATIONS = [(t, t) for t in ("À facturer", "Facturée", "Non facturable", "À vérifier")]
+
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="prestations")
+    code = models.CharField(max_length=3, choices=[(c, f"{c} · {l}") for c, (l, _) in CATALOGUE.items()])
+    precision = models.CharField("précision / autres prestations", max_length=200, blank=True)
+    type_mission = models.CharField("type de mission", max_length=20, choices=TYPES, default="Mensuelle")
+    periodicite = models.CharField("périodicité", max_length=20, choices=PERIODICITES, default="Mensuelle")
+    date_debut = models.DateField("date de début", null=True, blank=True)
+    date_fin = models.DateField("date de fin", null=True, blank=True)
+    statut = models.CharField(max_length=20, choices=STATUTS, default="Active")
+    referent = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name="prestations_suivies", verbose_name="référent SOLA")
+    referent_nom = models.CharField("référent (nom du fichier)", max_length=120, blank=True)
+    tarif = models.DecimalField("tarif convenu (€)", max_digits=10, decimal_places=2, null=True, blank=True)
+    facturation = models.CharField(max_length=20, choices=FACTURATIONS, default="À facturer")
+    derniere_intervention = models.DateField("dernière intervention", null=True, blank=True)
+    derniere_intervention_quoi = models.CharField(max_length=200, blank=True)
+    prochaine_echeance = models.DateField("prochaine échéance", null=True, blank=True)
+    prochaine_echeance_quoi = models.CharField(max_length=200, blank=True)
+    observations = TexteChiffre("observations / actions", blank=True)
+    cree_le = models.DateTimeField(auto_now_add=True)
+    maj_le = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["client__nom", "code"]
+
+    def __str__(self):
+        return f"{self.client} · {self.code}"
+
+    @property
+    def libelle(self) -> str:
+        return CATALOGUE.get(self.code, ("", ""))[0]
+
+    @property
+    def pole(self) -> str:
+        return CATALOGUE.get(self.code, ("", ""))[1]
+
+    @property
+    def nom_referent(self) -> str:
+        return (self.referent.prenom if self.referent else "") or self.referent_nom
+
+    def active_le(self, jour: date) -> bool:
+        """Active ce jour-là : statut « Active » et dans ses dates."""
+        return (self.statut == "Active" and (self.date_debut is None or self.date_debut <= jour)
+                and (self.date_fin is None or self.date_fin >= jour))

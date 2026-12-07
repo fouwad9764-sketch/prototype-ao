@@ -1,0 +1,105 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}{{ c.nom }} · RH{% endblock %}
+{% block fil %} › <a href="{% url 'rh:paie' %}">RH</a> › <a href="{% url 'rh:clients' %}">Clients RH</a> › <strong>{{ c.nom }}</strong>{% endblock %}
+{% block contenu %}
+<section class="carte barre" style="align-items:flex-start">
+  <div class="pile" style="gap:6px">
+    <h1 style="margin:0">{{ c.nom }}</h1>
+    <div class="discret">{% if c.id_cegid %}Cegid {{ c.id_cegid }} · {% endif %}SIRET {{ c.siret|default:"[À COMPLÉTER]" }}{% if c.activite %} · {{ c.activite }}{% endif %}</div>
+    <div class="barre" style="margin:0;gap:8px">
+      {% for p in prestations %}
+      <a class="etiquette accent" href="{% url 'rh:prestation_modifier' p.pk %}" title="{{ p.libelle }}">{{ p.code }} · {{ p.libelle|truncatechars:38 }}</a>
+      <span class="etiquette {% if p.statut == 'Active' %}ok{% endif %}">{{ p.statut }}</span>
+      {% if p.tarif %}<span class="etiquette">{{ p.tarif|euros }}{% if p.periodicite == 'Mensuelle' %} / mois{% endif %}</span>{% endif %}
+      {% if p.nom_referent %}<span class="etiquette">Référent : {{ p.nom_referent }}</span>{% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="barre pousse" style="margin:0"><a class="btn" href="{% url 'rh:prestation_ajouter' c.pk %}">+ Prestation</a></div>
+</section>
+
+<div class="grille-2 mt" style="align-items:start">
+  <div class="pile">
+    <section class="carte pile">
+      <div class="barre" style="margin:0">
+        <a class="btn petit" href="?mois={{ precedent|date:'Y-m' }}" aria-label="Mois précédent">‹</a>
+        <h2 style="margin:0">{{ nom_mois|capfirst }}</h2>
+        <a class="btn petit" href="?mois={{ suivant|date:'Y-m' }}" aria-label="Mois suivant">›</a>
+      </div>
+      {% for m in mois_paie %}
+        {% if mois_paie|length > 1 %}<div class="discret">{{ m.mp.prestation.code }}</div>{% endif %}
+        {% for e in m.etapes %}
+        <div class="etape-rh {% if e.etat == 'retard' %}retard{% endif %}">
+          <form method="post" action="{% url 'rh:cocher' m.mp.pk e.code %}">{% csrf_token %}<input type="hidden" name="suite" value="{{ request.get_full_path }}">
+            <button class="coche {{ e.etat }}" type="submit" aria-label="{{ e.libelle }}">{% if e.etat == 'fait' %}✓{% elif e.etat == 'retard' %}✕{% else %}○{% endif %}</button></form>
+          <div class="corps"><strong>{{ e.libelle }}</strong>
+            <div class="discret">{% if e.fait %}Fait le {{ e.fait.le|slice:"8:10" }}/{{ e.fait.le|slice:"5:7" }}{% if e.fait.par %} par {{ e.fait.par }}{% endif %}{% elif e.limite and e.code != 'facture' %}Avant le {{ e.limite|date:"j F" }}{% endif %}</div></div>
+          {% if e.code == 'elements' and e.etat != 'fait' %}<a class="btn petit" href="{% url 'rh:relance' m.mp.pk %}">Relancer</a>{% endif %}
+        </div>
+        {% endfor %}
+      {% empty %}
+        <p class="discret" style="margin:0">Pas de paie ce mois-ci : la prestation n'est pas active ou n'est pas mensuelle.</p>
+      {% endfor %}
+    </section>
+
+    <section class="carte pile" id="urssaf">
+      <h2 style="margin:0">Compte URSSAF</h2>
+      {% with r=releves.0 %}{% if r %}
+      <div class="grille-3">
+        <div class="tuile {% if r.situation == 'Débiteur' %}fond-danger{% elif r.situation == 'À jour' %}fond-ok{% elif r.situation == 'À vérifier' %}fond-alerte{% endif %}"><div class="libelle">Situation</div><div class="valeur">{{ r.situation }}</div></div>
+        <div class="tuile"><div class="libelle">Montant dû</div><div class="valeur">{% if r.montant_du is not None %}{{ r.montant_du|euros }}{% else %}—{% endif %}</div></div>
+        <div class="tuile"><div class="libelle">Relevé du</div><div class="valeur">{{ r.date_releve|date:"d/m/Y" }}</div></div>
+      </div>
+      <div><strong>Actions à faire :</strong> {% if r.actions %}<div style="white-space:pre-line">{{ r.actions }}</div>{% else %}aucune.{% endif %}</div>
+      <div class="barre" style="margin:0"><a class="btn petit" href="{% url 'rh:urssaf_modifier' r.pk %}">Corriger</a>{% if r.fichier %}<a class="btn petit" href="{% url 'rh:urssaf_fichier' r.pk %}">Voir le PDF</a>{% endif %}{% if r.lu_par_ia %}<span class="discret">lu par Mistral</span>{% endif %}</div>
+      {% else %}<p class="discret" style="margin:0">Pas encore de relevé pour ce client.</p>{% endif %}{% endwith %}
+
+      <form method="post" enctype="multipart/form-data" action="{% url 'rh:urssaf_lire' c.pk %}" class="pile encadre" style="margin:0">{% csrf_token %}
+        <strong>Déposer le relevé du compte (PDF)</strong>
+        <span>Mistral le lit et remplit la situation, le montant dû et les actions. Tu vérifies ensuite.</span>
+        {% include "_choix_fichier.html" with champ=form_lire.fichier %}
+        <div><button class="btn principal" type="submit">Lire le relevé</button></div>
+      </form>
+      <details><summary>Ou saisir la situation à la main</summary>
+        <form method="post" action="{% url 'rh:urssaf_ajouter' c.pk %}" class="pile mt">{% csrf_token %}
+          {% with form=form_releve %}{% include "_form.html" %}{% endwith %}
+          <div><button class="btn" type="submit">Enregistrer</button></div>
+        </form>
+      </details>
+      {% if releves|length > 1 %}<div class="discret">Relevés précédents : {% for r in releves|slice:"1:" %}<a href="{% url 'rh:urssaf_modifier' r.pk %}">{{ r.date_releve|date:"d/m/Y" }} · {{ r.situation }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+      <p class="discret" style="margin:0">Organisme qui encaisse les cotisations à Mayotte : URSSAF ou CSSM [À VALIDER].</p>
+    </section>
+  </div>
+
+  <div class="pile">
+    <section class="carte pile" id="salaries">
+      <div class="barre" style="margin:0"><h2 style="margin:0">Salariés · {{ salaries|length }}</h2><a class="btn petit pousse" href="{% url 'rh:salarie_ajouter' c.pk %}">+ Salarié</a></div>
+      {% for s in salaries %}
+        <div class="barre" style="margin:0;{% if not s.present %}opacity:.55{% endif %}">
+          <a href="{% url 'rh:salarie_modifier' s.pk %}">{{ s.nom }}</a>
+          <span class="pousse discret">{{ s.contrat }}{% if s.poste %} · {{ s.poste }}{% endif %}{% if s.date_sortie %} · sorti le {{ s.date_sortie|date:"j/m/Y" }}{% elif s.date_fin_prevue %} · fin le {{ s.date_fin_prevue|date:"j/m/Y" }}{% elif s.date_entree %} · depuis le {{ s.date_entree|date:"j/m/Y" }}{% endif %}</span>
+          {% if s.fin_proche %}<span class="etiquette alerte">Fin dans moins de 30 jours</span>{% endif %}
+        </div>
+      {% empty %}<p class="discret" style="margin:0">Aucun salarié enregistré. Ils serviront aux contrats, embauches et départs.</p>{% endfor %}
+      <p class="discret" style="margin:0">Contrats de travail : dès que nous aurons vos modèles Word.</p>
+    </section>
+
+    {% for p in prestations %}
+    <section class="carte pile">
+      <h2 style="margin:0">Suivi{% if prestations|length > 1 %} · {{ p.code }}{% endif %}</h2>
+      <div><strong>Dernière intervention :</strong> {% if p.derniere_intervention %}{{ p.derniere_intervention|date:"j/m/Y" }} · {{ p.derniere_intervention_quoi }}{% else %}—{% endif %}</div>
+      <div><strong>Prochaine échéance :</strong> {% if p.prochaine_echeance %}{{ p.prochaine_echeance|date:"j/m/Y" }} · {{ p.prochaine_echeance_quoi }}{% else %}—{% endif %}</div>
+      <form method="post" action="{% url 'rh:observations' p.pk %}" class="pile">{% csrf_token %}
+        {% with form=forms_obs|get:p.pk %}{% include "_form.html" %}{% endwith %}
+        <div><button class="btn petit" type="submit">Enregistrer</button></div>
+      </form>
+    </section>
+    {% endfor %}
+
+    <section class="carte pile">
+      <h2 style="margin:0">Journal</h2>
+      {% for e in journal %}<div class="discret">{{ e.quand|date:"d/m H:i" }} · {{ e.par.prenom|default:"Appli" }} · {{ e.texte }}</div>{% empty %}<p class="discret" style="margin:0">Rien pour l'instant.</p>{% endfor %}
+    </section>
+  </div>
+</div>
+{% endblock %}

@@ -14,7 +14,7 @@
   <nav class="poles" aria-label="Pôles">
     {% if acces_marches %}
     <div class="groupe-menu">
-      <button type="button" class="pole {% if vue or espace == 'clients' or espace == 'courrier' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
+      <button type="button" class="pole {% if espace != 'rh' and vue or espace == 'clients' or espace == 'courrier' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
         Marchés publics{% if nb_mails_a_traiter %} <span class="badge-compte" title="Mails à traiter">{{ nb_mails_a_traiter }}</span>{% endif %} <span class="fleche" aria-hidden="true">▾</span></button>
       <div class="menu-deroulant" id="menu-mp" hidden>
         <a class="{% if vue == 'veille' %}actif{% endif %}" href="{% url 'marches:veille' %}">Veille</a>
@@ -23,6 +23,18 @@
         <hr>
         <a class="{% if espace == 'clients' %}actif{% endif %}" href="{% url 'clients:liste' %}">Clients</a>
         <a class="{% if espace == 'courrier' %}actif{% endif %}" href="{% url 'courrier:liste' %}">Courrier{% if nb_mails_a_traiter %} <span class="badge-compte">{{ nb_mails_a_traiter }}</span>{% endif %}</a>
+      </div>
+    </div>
+    {% endif %}
+    {% if acces_rh %}
+    <div class="groupe-menu">
+      <button type="button" class="pole {% if espace == 'rh' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-rh">RH <span class="fleche" aria-hidden="true">▾</span></button>
+      <div class="menu-deroulant" id="menu-rh" hidden>
+        <a class="{% if espace == 'rh' and vue == 'paie' %}actif{% endif %}" href="{% url 'rh:paie' %}">Paie du mois</a>
+        <a class="{% if espace == 'rh' and vue == 'clients' %}actif{% endif %}" href="{% url 'rh:clients' %}">Clients RH</a>
+        <hr>
+        <a class="{% if espace == 'rh' and vue == 'importer' %}actif{% endif %}" href="{% url 'rh:importer' %}">Importer le fichier de suivi</a>
+        <a class="{% if espace == 'rh' and vue == 'calendrier' %}actif{% endif %}" href="{% url 'rh:calendrier' %}">Dates limites</a>
       </div>
     </div>
     {% endif %}

@@ -61,6 +61,8 @@ def echeances_a_venir(aujourd_hui: date) -> list[dict]:
 
 def tableau_de_bord(request):
     aujourd_hui = date.today()
+    if not request.user.a_acces("marches-publics") and request.user.a_acces("rh"):
+        return redirect("rh:paie")
     if not request.user.a_acces("marches-publics"):
         # Pour l'instant, seul le pôle Marchés publics a des écrans : les autres ont un accueil simple.
         from .models import Pole
