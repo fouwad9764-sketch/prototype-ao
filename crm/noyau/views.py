@@ -61,6 +61,11 @@ def echeances_a_venir(aujourd_hui: date) -> list[dict]:
 
 def tableau_de_bord(request):
     aujourd_hui = date.today()
+    if not request.user.a_acces("marches-publics"):
+        # Pour l'instant, seul le pôle Marchés publics a des écrans : les autres ont un accueil simple.
+        from .models import Pole
+        return render(request, "noyau/accueil_simple.html", {
+            "espace": "accueil", "poles": Pole.objects.filter(code__in=request.user.codes_poles())})
 
     # ----- Ma journée -----
     echeances = echeances_a_venir(aujourd_hui)
@@ -143,7 +148,7 @@ def reglages(request):
         update_session_auth_hash(request, form_mdp.save())
         messages.success(request, "Ton mot de passe est changé.")
         return redirect("reglages")
-    comptes = get_user_model().objects.order_by("-is_active", "first_name", "username") if request.user.is_superuser else []
+    comptes = get_user_model().objects.prefetch_related("poles").order_by("-is_active", "first_name", "username") if request.user.is_superuser else []
     from courrier.models import EtatBoite
     from courrier.releve import configure, reglages as reglages_mail
     r = reglages_mail()
@@ -179,6 +184,37 @@ def compte_mot_de_passe(request, pk):
         messages.success(request, f"Nouveau mot de passe provisoire enregistré pour {u.prenom}.")
         return redirect("reglages")
     return render(request, "noyau/compte_form.html", {"form": form, "titre": f"Nouveau mot de passe pour {u.prenom}"})
+
+
+@admin_seulement
+def compte_droits(request, pk):
+    from django.contrib.auth import get_user_model
+
+    from .forms import DroitsForm
+
+    u = get_object_or_404(get_user_model(), pk=pk)
+    form = DroitsForm(request.POST if request.method == "POST" else None, instance=u, moi=request.user)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, f"Droits de {u.prenom} enregistrés.")
+        return redirect("reglages")
+    return render(request, "noyau/compte_form.html", {"form": form, "titre": f"Droits de {u.prenom}"})
+
+
+def mdp_provisoire(request):
+    """Première connexion (ou mot de passe remis à zéro) : on choisit son propre mot de passe."""
+    from django.contrib.auth import update_session_auth_hash
+
+    from .forms import MdpProvisoireForm
+
+    if not request.user.doit_changer_mdp:
+        return redirect("tableau_de_bord")
+    form = MdpProvisoireForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        update_session_auth_hash(request, form.save())
+        messages.success(request, "C'est fait : ton mot de passe est à toi seul. Ne le donne à personne.")
+        return redirect("tableau_de_bord")
+    return render(request, "noyau/mdp_provisoire.html", {"form": form})
 
 
 @admin_seulement

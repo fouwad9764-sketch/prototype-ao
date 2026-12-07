@@ -12,6 +12,7 @@
 <header class="entete">
   <a class="logo" href="{% url 'tableau_de_bord' %}" title="Tableau de bord">SOLA</a>
   <nav class="poles" aria-label="Pôles">
+    {% if acces_marches %}
     <div class="groupe-menu">
       <button type="button" class="pole {% if vue or espace == 'clients' or espace == 'courrier' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
         Marchés publics{% if nb_mails_a_traiter %} <span class="badge-compte" title="Mails à traiter">{{ nb_mails_a_traiter }}</span>{% endif %} <span class="fleche" aria-hidden="true">▾</span></button>
@@ -24,6 +25,7 @@
         <a class="{% if espace == 'courrier' %}actif{% endif %}" href="{% url 'courrier:liste' %}">Courrier{% if nb_mails_a_traiter %} <span class="badge-compte">{{ nb_mails_a_traiter }}</span>{% endif %}</a>
       </div>
     </div>
+    {% endif %}
     {% for p in poles_inactifs %}
     <div class="groupe-menu">
       <button type="button" class="pole inactif" aria-expanded="false" aria-controls="menu-{{ p.code }}">{{ p.nom }} <span class="fleche" aria-hidden="true">▾</span></button>

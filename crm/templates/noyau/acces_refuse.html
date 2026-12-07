@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block titre %}Accès réservé{% endblock %}
+{% block fil %} › <strong>Accès réservé</strong>{% endblock %}
+{% block contenu %}
+<div class="carte pile" style="max-width:620px">
+  <h1 style="margin:0">Cette page est réservée au pôle {{ pole }}</h1>
+  <p style="margin:0">Ton compte n'a pas accès à ce pôle. Si tu en as besoin, demande à un administrateur de le cocher pour toi dans Réglages › Comptes de l'équipe › Droits.</p>
+  <div><a class="btn principal" href="{% url 'tableau_de_bord' %}">Retour à l'accueil</a></div>
+</div>
+{% endblock %}

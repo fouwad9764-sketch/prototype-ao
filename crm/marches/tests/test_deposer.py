@@ -5,6 +5,7 @@ import json
 import zipfile
 from datetime import date, timedelta
 
+from noyau.outils_tests import membre
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.test import TestCase
@@ -39,7 +40,7 @@ def docx(texte: str) -> bytes:
 
 class Deposer(TestCase):
     def setUp(self):
-        self.client.force_login(get_user_model().objects.create_user("fouwad", password="x"))
+        self.client.force_login(membre("fouwad", password="x"))
         fiche = {"identite": {"SIRET": "732 829 320 00074", "Date de création": "01/03/2018"},
                  "chiffres": [{"Exercice": "2024", "CA global HT": "1 100 000"}],
                  "references": [{"Année": "2015", "Montant HT": "50 000"}]}

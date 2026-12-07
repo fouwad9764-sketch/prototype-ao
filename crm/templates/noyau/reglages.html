@@ -9,15 +9,17 @@
     <div class="barre" style="margin:0"><h2 style="margin:0">Comptes de l'équipe</h2>
       <a class="btn principal pousse" href="{% url 'compte_nouveau' %}">+ Créer un compte</a></div>
     <div class="tableau" style="border:0"><table style="min-width:0">
-      <thead><tr><th>Personne</th><th>Identifiant</th><th>Rôle</th><th></th></tr></thead>
+      <thead><tr><th>Personne</th><th>Identifiant</th><th>Peut ouvrir</th><th></th></tr></thead>
       <tbody>
       {% for u in comptes %}
         <tr {% if not u.is_active %}style="opacity:.55"{% endif %}>
           <td>{{ u.get_full_name|default:u.username }}{% if u == user %} <span class="discret">(toi)</span>{% endif %}
             {% if not u.is_active %}<div class="discret">Désactivé</div>{% elif u.last_login %}<div class="discret">Dernière connexion : {{ u.last_login|date:"j F" }}</div>{% else %}<div class="discret">Jamais connecté</div>{% endif %}</td>
           <td>{{ u.username }}</td>
-          <td>{% if u.is_superuser %}Administrateur{% else %}Utilisateur{% endif %}</td>
+          <td>{% if u.is_superuser %}<strong>Tout</strong> <span class="discret">(administrateur)</span>{% else %}{% for p in u.poles.all %}{{ p.nom }}{% if not forloop.last %}, {% endif %}{% empty %}<span class="discret">Aucun pôle</span>{% endfor %}{% endif %}
+            {% if u.doit_changer_mdp and u.is_active %}<div class="discret">Mot de passe provisoire pas encore changé</div>{% endif %}</td>
           <td><div class="barre" style="margin:0;gap:6px;justify-content:flex-end">
+            <a class="btn petit" href="{% url 'compte_droits' u.pk %}">Droits</a>
             <a class="btn petit" href="{% url 'compte_mot_de_passe' u.pk %}">Mot de passe</a>
             {% if u != user %}<form method="post" action="{% url 'compte_activer' u.pk %}">{% csrf_token %}<button class="btn petit" type="submit">{% if u.is_active %}Désactiver{% else %}Réactiver{% endif %}</button></form>{% endif %}
           </div></td>

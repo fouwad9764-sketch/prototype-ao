@@ -6,6 +6,7 @@ import zipfile
 from datetime import date, timedelta
 from unittest import mock
 
+from noyau.outils_tests import membre
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.test import TestCase, override_settings
@@ -61,7 +62,7 @@ class GardeFou(TestCase):
 @override_settings(VEILLE_SYNCHRONE=True)
 class Rediger(TestCase):
     def setUp(self):
-        self.user = get_user_model().objects.create_user("fouwad", password="x", first_name="Fouwad",
+        self.user = membre("fouwad", password="x", first_name="Fouwad",
                                                          last_name="M.")
         self.client.force_login(self.user)
         self.c = Client.objects.create(nom="BTP Exemple", siret="12345678900012", forme="SARL",

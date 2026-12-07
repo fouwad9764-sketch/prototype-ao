@@ -17,6 +17,8 @@ urlpatterns = [
     path("reglages/comptes/nouveau/", noyau.compte_nouveau, name="compte_nouveau"),
     path("reglages/comptes/<int:pk>/mot-de-passe/", noyau.compte_mot_de_passe, name="compte_mot_de_passe"),
     path("reglages/comptes/<int:pk>/activer/", noyau.compte_activer, name="compte_activer"),
+    path("reglages/comptes/<int:pk>/droits/", noyau.compte_droits, name="compte_droits"),
+    path("mot-de-passe-provisoire/", noyau.mdp_provisoire, name="mdp_provisoire"),
     path("reprise/", noyau.reprise, name="reprise"),
     path("reprise/lancer/", noyau.reprise_lancer, name="reprise_lancer"),
     path("clients/", include("clients.urls")),

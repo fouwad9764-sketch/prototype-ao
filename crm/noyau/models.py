@@ -24,9 +24,12 @@ class Pole(models.Model):
 
 
 class Utilisateur(AbstractUser):
-    """Une personne de SOLA. Les pôles servent plus tard aux droits par pôle."""
+    """Une personne de SOLA. Elle ne voit que les pôles cochés pour elle (un administrateur voit tout)."""
 
     poles = models.ManyToManyField(Pole, blank=True, related_name="membres")
+    doit_changer_mdp = models.BooleanField(
+        "doit changer son mot de passe", default=False,
+        help_text="Mot de passe provisoire donné par un administrateur : à changer à la prochaine connexion.")
 
     def __str__(self):
         return self.get_full_name() or self.username
@@ -34,6 +37,17 @@ class Utilisateur(AbstractUser):
     @property
     def prenom(self):
         return self.first_name or self.username
+
+    def codes_poles(self) -> set[str]:
+        """Codes des pôles que la personne peut ouvrir (tous pour un administrateur). Gardé en mémoire le temps
+        d'une page."""
+        if not hasattr(self, "_codes_poles"):
+            qs = Pole.objects.all() if self.is_superuser else self.poles.all()
+            self._codes_poles = set(qs.values_list("code", flat=True))
+        return self._codes_poles
+
+    def a_acces(self, code: str) -> bool:
+        return code in self.codes_poles()
 
 
 class ParametreRepris(models.Model):

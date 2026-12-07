@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titre %}Choisis ton mot de passe{% endblock %}
+{% block fil_complet %}{% endblock %}
+{% block contenu %}
+<div class="carte pile" style="max-width:620px">
+  <h1 style="margin:0">Bienvenue {{ user.prenom }} !</h1>
+  <p style="margin:0">Tu t'es connecté avec un mot de passe provisoire. Choisis maintenant le tien : personne d'autre ne doit le connaître, pas même l'administrateur.</p>
+  <form method="post" class="pile">{% csrf_token %}
+    {% include "_form.html" %}
+    <div class="barre"><button class="btn principal" type="submit">Enregistrer mon mot de passe</button></div>
+  </form>
+  <form method="post" action="{% url 'deconnexion' %}">{% csrf_token %}<button class="btn" type="submit">Se déconnecter</button></form>
+</div>
+{% endblock %}

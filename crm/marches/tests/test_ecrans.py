@@ -4,6 +4,7 @@ import shutil
 import tempfile
 from datetime import date, timedelta
 
+from noyau.outils_tests import membre
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
@@ -24,7 +25,7 @@ class Ecrans(TestCase):
         shutil.rmtree(MEDIA, ignore_errors=True)
 
     def setUp(self):
-        self.user = get_user_model().objects.create_user("fouwad", password="un-mot-de-passe-solide-42",
+        self.user = membre("fouwad", password="un-mot-de-passe-solide-42",
                                                          first_name="Fouwad")
         self.client.force_login(self.user)
         self.c = Client.objects.create(nom="BTP Exemple", mots_cles="voirie", notes="secret client")
@@ -113,7 +114,7 @@ class Ecrans(TestCase):
 class CorrectionsDu3Decembre(TestCase):
     def setUp(self):
         from django.contrib.auth import get_user_model
-        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        self.client.force_login(membre("t", password="x"))
 
     def test_avis_depasse_hors_de_a_traiter_et_bouton_fichier(self):
         from datetime import date, timedelta

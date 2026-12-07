@@ -1,7 +1,7 @@
 {% if form.non_field_errors %}<div class="erreur">{{ form.non_field_errors|join:" " }}</div>{% endif %}
 <div class="grille-form">
 {% for f in form %}
-  <div class="champ {% if f.widget_type == 'textarea' or f.name == 'nom' or f.name == 'titre' or f.name == 'archive' %}large{% endif %}">
+  <div class="champ {% if f.widget_type == 'textarea' or f.name == 'nom' or f.name == 'titre' or f.name == 'archive' or f.name == 'poles' %}large{% endif %}">
     <label for="{{ f.id_for_label }}">{{ f.label }}</label>
     {% if f.widget_type == "file" or f.widget_type == "clearablefile" %}{% include "_choix_fichier.html" with champ=f %}{% else %}{{ f }}{% endif %}
     {% if f.help_text %}<div class="aide">{{ f.help_text }}</div>{% endif %}

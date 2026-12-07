@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titre %}Accueil{% endblock %}
+{% block fil_complet %}{% endblock %}
+{% block contenu %}
+<h1>Bonjour {{ user.prenom }}</h1>
+<div class="carte pile" style="max-width:720px">
+  {% if poles %}
+  <p style="margin:0">Tes pôles : <strong>{% for p in poles %}{{ p.nom }}{% if not forloop.last %}, {% endif %}{% endfor %}</strong>.</p>
+  <p style="margin:0">Leurs écrans sont en construction : ils apparaîtront ici dès qu'ils seront prêts. En attendant, tu peux déjà régler ton compte.</p>
+  {% else %}
+  <p style="margin:0">Aucun pôle n'est encore ouvert pour ton compte. Demande à un administrateur de cocher les tiens.</p>
+  {% endif %}
+  <div><a class="btn" href="{% url 'reglages' %}">Mon compte</a></div>
+</div>
+{% endblock %}

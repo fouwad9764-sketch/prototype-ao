@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 
+from noyau.outils_tests import membre
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -37,7 +38,7 @@ class TypeDeMarche(TestCase):
 
 class FiltresVeille(TestCase):
     def setUp(self):
-        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        self.client.force_login(membre("t", password="x"))
         j = lambda n: date.today() + timedelta(days=n)  # noqa: E731
         self.btp = Client.objects.create(nom="BTP Exemple", secteur="BTP", mots_cles="voirie")
         self.vert = Client.objects.create(nom="Vert", secteur="Espaces verts", mots_cles="espaces verts")

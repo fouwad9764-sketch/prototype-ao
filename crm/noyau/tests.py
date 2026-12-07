@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from cryptography.fernet import Fernet
+from noyau.outils_tests import membre
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
@@ -105,7 +106,7 @@ class Reprise(AvecAncienneBase):
         self.assertIn("Ancienne fiche", c.notes)
         self.assertEqual(c.fiche()["references"][0]["Acheteur"], "Commune A")
         self.assertEqual([x["titre"] for x in c.sections_fiche()], ["Identité", "Chiffres clés", "Références"])
-        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        self.client.force_login(membre("t", password="x"))
         page = self.client.get(c.get_absolute_url())
         self.assertContains(page, "Commune A")
         types = set(DocumentCoffre.objects.values_list("type", flat=True))
@@ -155,7 +156,7 @@ class Reprise(AvecAncienneBase):
 @override_settings(VEILLE_SYNCHRONE=True)
 class EcranReprise(AvecAncienneBase):
     def test_reserve_a_l_administrateur(self):
-        self.client.force_login(get_user_model().objects.create_user("simple", password="x"))
+        self.client.force_login(membre("simple", password="x"))
         self.assertEqual(self.client.get("/reprise/").status_code, 302)
 
     def test_essai_puis_reprise_depuis_l_ecran(self):
@@ -196,7 +197,7 @@ class StockageEnBase(TestCase):
         self.assertNotEqual(autre, nom)
         self.assertEqual(default_storage.listdir("clients/1/coffre")[1], ["kbis.pdf", autre.rsplit("/", 1)[-1]]
                          if autre > nom else [autre.rsplit("/", 1)[-1], "kbis.pdf"])
-        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        self.client.force_login(membre("t", password="x"))
         reponse = self.client.get(default_storage.url(nom))
         self.assertEqual(b"".join(reponse.streaming_content), b"%PDF secret du client")
         self.assertEqual(self.client.get("/fichiers/inconnu.pdf").status_code, 404)
@@ -247,7 +248,7 @@ class Reglages(TestCase):
         self.assertTrue(self.chef.is_active)
 
     def test_un_utilisateur_change_son_mot_de_passe_mais_ne_cree_pas_de_compte(self):
-        u = get_user_model().objects.create_user("ziyadi", password="Provisoire-2026")
+        u = membre("ziyadi", password="Provisoire-2026")
         self.client.force_login(u)
         page = self.client.get("/reglages/")
         self.assertNotContains(page, "Créer un compte")
@@ -272,8 +273,83 @@ class EcheancesDuTableauDeBord(TestCase):
         Dossier.objects.create(nom="École", statut="Déposé", prochaine_action="Répondre à la demande de complément",
                                echeance_action=aujourd_hui - timedelta(days=1))
         Dossier.objects.create(nom="Perdu", statut="Perdu", prochaine_action="Rien", echeance_action=aujourd_hui)
-        self.client.force_login(get_user_model().objects.create_user("t", password="x"))
+        self.client.force_login(membre("t", password="x"))
         page = self.client.get("/")
         self.assertContains(page, "Envoyer les attestations d&#x27;assurance")
         self.assertContains(page, "en retard depuis le")
         self.assertNotContains(page, "Rien</a>")
+
+
+class DroitsParPole(TestCase):
+    def setUp(self):
+        self.chef = get_user_model().objects.create_superuser("fouwad", password="Mot-de-passe-1", first_name="Fouwad")
+
+    def test_facturation_seule_ne_voit_pas_les_marches(self):
+        z = membre("zaina", poles=("facturation",), password="x", first_name="Zaina")
+        self.client.force_login(z)
+        accueil = self.client.get("/")
+        self.assertContains(accueil, "Facturation")
+        self.assertNotContains(accueil, "Marchés publics")
+        for url in ("/marches-publics/dossiers/", "/clients/", "/courrier/"):
+            self.assertEqual(self.client.get(url).status_code, 403, url)
+
+    def test_administrateur_voit_tout(self):
+        self.client.force_login(self.chef)
+        self.assertEqual(self.client.get("/clients/").status_code, 200)
+        self.assertContains(self.client.get("/"), "Marchés publics")
+
+    def test_creer_un_compte_avec_ses_poles_puis_changer_ses_droits(self):
+        from .models import Pole
+        self.client.force_login(self.chef)
+        fact = Pole.objects.get(code="facturation")
+        self.client.post("/reglages/comptes/nouveau/", {
+            "first_name": "Zaina", "last_name": "", "username": "zaina", "email": "",
+            "password1": "Provisoire-2026", "password2": "Provisoire-2026", "poles": [fact.pk]})
+        z = get_user_model().objects.get(username="zaina")
+        self.assertEqual(z.codes_poles(), {"facturation"})
+        self.assertTrue(z.doit_changer_mdp)
+        mp = Pole.objects.get(code="marches-publics")
+        self.client.post(f"/reglages/comptes/{z.pk}/droits/", {"poles": [fact.pk, mp.pk]})
+        z = get_user_model().objects.get(username="zaina")
+        self.assertEqual(z.codes_poles(), {"facturation", "marches-publics"})
+        self.assertFalse(z.is_superuser)
+
+    def test_on_ne_retire_pas_ses_propres_droits_admin(self):
+        self.client.force_login(self.chef)
+        rep = self.client.post(f"/reglages/comptes/{self.chef.pk}/droits/", {"poles": []})
+        self.assertContains(rep, "propres droits")
+        self.chef.refresh_from_db()
+        self.assertTrue(self.chef.is_superuser)
+
+    def test_un_non_admin_ne_change_pas_les_droits(self):
+        u = membre("ambdil", password="x")
+        self.client.force_login(u)
+        self.client.post(f"/reglages/comptes/{u.pk}/droits/", {"poles": [], "is_superuser": "on"})
+        u.refresh_from_db()
+        self.assertFalse(u.is_superuser)
+
+
+class MotDePasseProvisoire(TestCase):
+    def test_premiere_connexion_oblige_a_changer(self):
+        u = membre("ziyadi", password="Provisoire-2026")
+        u.doit_changer_mdp = True
+        u.save()
+        self.client.force_login(u)
+        self.assertRedirects(self.client.get("/marches-publics/dossiers/"), "/mot-de-passe-provisoire/")
+        self.assertRedirects(self.client.get("/reglages/"), "/mot-de-passe-provisoire/")
+        rep = self.client.post("/mot-de-passe-provisoire/", {"new_password1": "Mon-Secret-2027",
+                                                             "new_password2": "Mon-Secret-2027"})
+        self.assertRedirects(rep, "/")
+        u.refresh_from_db()
+        self.assertFalse(u.doit_changer_mdp)
+        self.assertTrue(u.check_password("Mon-Secret-2027"))
+        self.assertEqual(self.client.get("/marches-publics/dossiers/").status_code, 200)
+
+    def test_mot_de_passe_remis_par_l_admin_est_provisoire(self):
+        chef = get_user_model().objects.create_superuser("chef", password="x")
+        u = membre("zaina", password="x")
+        self.client.force_login(chef)
+        self.client.post(f"/reglages/comptes/{u.pk}/mot-de-passe/", {"new_password1": "Autre-Provisoire-9",
+                                                                     "new_password2": "Autre-Provisoire-9"})
+        u.refresh_from_db()
+        self.assertTrue(u.doit_changer_mdp)

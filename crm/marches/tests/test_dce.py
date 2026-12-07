@@ -6,6 +6,7 @@ import zipfile
 from datetime import date, timedelta
 from unittest import mock
 
+from noyau.outils_tests import membre
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
 from django.test import TestCase, override_settings
@@ -92,7 +93,7 @@ class Charge(TestCase):
 @override_settings(VEILLE_SYNCHRONE=True)
 class Parcours(TestCase):
     def setUp(self):
-        self.client.force_login(get_user_model().objects.create_user("fouwad", password="x", first_name="Fouwad"))
+        self.client.force_login(membre("fouwad", password="x", first_name="Fouwad"))
         self.c = Client.objects.create(nom="BTP Exemple")
         DocumentCoffre.objects.create(client=self.c, type="Extrait Kbis", date_document=date.today())
         self.d = Dossier.objects.create(nom="Voirie rue du Commerce", client=self.c,

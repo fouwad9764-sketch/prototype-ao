@@ -62,6 +62,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     "noyau.middleware.ConnexionObligatoire",
+    "noyau.middleware.DroitsParPole",
 ]
 
 ROOT_URLCONF = "sola.urls"
