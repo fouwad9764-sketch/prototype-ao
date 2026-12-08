@@ -22,6 +22,10 @@ TYPES_DOCUMENT = {
     "RIB": (False, None, "Pas de date de fin."),
     "Autre": (False, None, ""),
 }
+# Types dont un client peut avoir plusieurs documents à la fois (plusieurs qualifications, un bilan par année…).
+# Pour les autres (Kbis, URSSAF…), un nouveau document remplace l'ancien.
+PLUSIEURS = {"Certification / qualification", "Habilitations / titres du personnel", "Bilan et compte de résultat",
+             "Autre"}
 OBLIGATOIRES = [t for t, (o, _, _) in TYPES_DOCUMENT.items() if o]
 ALERTE_JOURS = 30
 
@@ -93,15 +97,20 @@ class Client(models.Model):
 
     # ----- Coffre -----
     def documents_recents(self) -> list["DocumentCoffre"]:
-        """Pour chaque type, le document le plus récent (un document renouvelé remplace l'ancien)."""
-        recents: dict[str, DocumentCoffre] = {}
+        """Le document le plus récent de chaque type (un document renouvelé remplace l'ancien).
+        Pour les types où l'on peut en avoir plusieurs, chaque intitulé compte à part (Qualibat, Qualifelec…)."""
+        recents: dict[tuple, DocumentCoffre] = {}
         for doc in self.documents.all():
-            ancien = recents.get(doc.type)
+            if doc.type in PLUSIEURS:
+                cle = (doc.type, doc.intitule.strip().lower() or f"#{doc.pk}")
+            else:
+                cle = (doc.type, "")
+            ancien = recents.get(cle)
             if ancien is None or (doc.date_fin or date.max) > (ancien.date_fin or date.max) or (
                     doc.date_fin == ancien.date_fin and doc.ajoute_le > ancien.ajoute_le):
-                recents[doc.type] = doc
-        return sorted(recents.values(), key=lambda d: list(TYPES_DOCUMENT).index(d.type)
-                      if d.type in TYPES_DOCUMENT else 99)
+                recents[cle] = doc
+        return sorted(recents.values(), key=lambda d: (list(TYPES_DOCUMENT).index(d.type)
+                                                       if d.type in TYPES_DOCUMENT else 99, d.intitule.lower()))
 
     def documents_manquants(self, aujourd_hui: date | None = None) -> list[str]:
         valables = {d.type for d in self.documents_recents() if d.etat(aujourd_hui) != "Expiré"}
@@ -123,6 +132,9 @@ def chemin_document(instance, nom):
 class DocumentCoffre(models.Model):
     client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="documents")
     type = models.CharField(max_length=80, choices=[(t, t) for t in TYPES_DOCUMENT])
+    intitule = models.CharField("intitulé", max_length=150, blank=True,
+                                help_text="Pour s'y retrouver quand il y en a plusieurs : « Qualibat 1311 », "
+                                          "« Bilan 2025 », « CACES R489 – M. X »…")
     fichier = models.FileField(upload_to=chemin_document, blank=True)
     date_document = models.DateField("date du document", null=True, blank=True)
     date_fin = models.DateField("fin de validité", null=True, blank=True)
@@ -139,7 +151,11 @@ class DocumentCoffre(models.Model):
         verbose_name_plural = "documents du coffre"
 
     def __str__(self):
-        return f"{self.type} – {self.client}"
+        return f"{self.type}{f' ({self.intitule})' if self.intitule else ''} – {self.client}"
+
+    @property
+    def libelle(self) -> str:
+        return f"{self.type} · {self.intitule}" if self.intitule else self.type
 
     def save(self, *args, **kwargs):
         if self.date_fin is None and self.date_document:

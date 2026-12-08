@@ -30,14 +30,15 @@
     <div class="barre"><h2 style="margin:0">Coffre de documents</h2>
       {% if alertes or manquants %}<a class="btn principal pousse" href="{% url 'clients:relance' c.pk %}">Préparer le mail de relance</a>{% endif %}</div>
     <div class="tableau" style="border:0"><table style="min-width:0">
-      <thead><tr><th>Document</th><th>Fin de validité</th><th>État</th></tr></thead>
+      <thead><tr><th>Document</th><th>Fin de validité</th><th>État</th><th><span class="sr-only">Action</span></th></tr></thead>
       <tbody>
       {% for d in documents %}
-        <tr><td>{% if d.fichier %}<a href="{% url 'clients:document' d.pk %}">{{ d.type }}</a>{% else %}{{ d.type }}{% endif %}
+        <tr><td>{% if d.fichier %}<a href="{% url 'clients:document' d.pk %}">{{ d.libelle }}</a>{% else %}{{ d.libelle }}{% endif %}
               {% if d.dossier_source %}<div class="discret">tiré du dossier « {{ d.dossier_source.nom }} »</div>{% endif %}</td>
             <td>{{ d.date_fin|date:"d/m/Y"|default:"—" }}</td>
-            <td><span class="etiquette {{ d.etat|classe }}">{{ d.etat }}{% if d.etat == "Expire bientôt" %} · {{ d.date_fin|jours }}{% endif %}</span></td></tr>
-      {% empty %}<tr><td colspan="3" class="vide">Aucun document pour l'instant.</td></tr>{% endfor %}
+            <td><span class="etiquette {{ d.etat|classe }}">{{ d.etat }}{% if d.etat == "Expire bientôt" %} · {{ d.date_fin|jours }}{% endif %}</span></td>
+            <td><form method="post" action="{% url 'clients:document_retirer' d.pk %}" onsubmit="return confirm('Retirer « {{ d.libelle|escapejs }} » du coffre ?')">{% csrf_token %}<button class="btn" type="submit" aria-label="Retirer {{ d.libelle }}">Retirer</button></form></td></tr>
+      {% empty %}<tr><td colspan="4" class="vide">Aucun document pour l'instant.</td></tr>{% endfor %}
       </tbody>
     </table></div>
     <details class="mt"><summary class="btn">+ Ajouter un document</summary>
@@ -46,7 +47,7 @@
         <button class="btn principal" type="submit">Ajouter au coffre</button>
       </form>
     </details>
-    <p class="discret mt">Les attestations déposées dans un dossier (Kbis, URSSAF, DC1/DC2…) arrivent aussi ici automatiquement.</p>
+    <p class="discret mt">Plusieurs qualifications, habilitations ou bilans ? Ajoute-les un par un avec un intitulé : ils restent tous. Un nouveau Kbis ou une nouvelle URSSAF remplace l'ancien.<br>Les attestations déposées dans un dossier (Kbis, URSSAF, DC1/DC2…) arrivent aussi ici automatiquement.</p>
   </section>
   <section class="carte pile">
     <h2>Chiffre d'affaires</h2>

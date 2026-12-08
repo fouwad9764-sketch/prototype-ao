@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from marches import regles
 
@@ -97,3 +98,14 @@ def relance(request, pk):
     return render(request, "clients/relance.html", {
         "c": c, "objet": objet, "corps": corps, "espace": "clients",
         "mailto": f"mailto:?subject={quote(objet)}&body={quote(corps)}"})
+
+
+@require_POST
+def document_retirer(request, pk):
+    doc = get_object_or_404(DocumentCoffre, pk=pk)
+    c = doc.client
+    if doc.fichier:
+        doc.fichier.delete(save=False)
+    doc.delete()
+    messages.success(request, f"« {doc.libelle} » retiré du coffre.")
+    return redirect(f"{c.get_absolute_url()}#coffre")

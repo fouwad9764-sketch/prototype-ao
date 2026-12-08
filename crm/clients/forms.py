@@ -21,7 +21,7 @@ class ClientForm(forms.ModelForm):
 class DocumentForm(forms.ModelForm):
     class Meta:
         model = DocumentCoffre
-        fields = ["type", "fichier", "date_document", "date_fin"]
+        fields = ["type", "intitule", "fichier", "date_document", "date_fin"]
         widgets = {"date_document": DATE, "date_fin": DATE}
         help_texts = {"date_fin": "Laisse vide pour un Kbis ou une URSSAF : elle est calculée à partir de la date du document."}
 

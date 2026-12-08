@@ -11,4 +11,5 @@ urlpatterns = [
     path("<int:pk>/coffre/ajouter/", views.document_ajouter, name="document_ajouter"),
     path("<int:pk>/relance/", views.relance, name="relance"),
     path("document/<int:pk>/", views.document_telecharger, name="document"),
+    path("document/<int:pk>/retirer/", views.document_retirer, name="document_retirer"),
 ]

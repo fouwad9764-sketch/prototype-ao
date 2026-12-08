@@ -341,7 +341,7 @@ def profil_client(client) -> str:
             lignes.append(f"{libelle} : {ca} €")
     docs = client.documents_recents()
     lignes.append("Documents du coffre : " + ("; ".join(
-        f"{d.type} ({d.etat()}{', fin ' + d.date_fin.strftime('%d/%m/%Y') if d.date_fin else ''})" for d in docs)
+        f"{d.libelle} ({d.etat()}{', fin ' + d.date_fin.strftime('%d/%m/%Y') if d.date_fin else ''})" for d in docs)
         or "aucun"))
     fiche = client.fiche()
     if fiche:
