@@ -26,9 +26,9 @@
 
 <div class="pastilles">
 {% for p in pastilles %}
-  <form method="post" action="{% url 'marches:dossier_etape' d.pk p.code %}">{% csrf_token %}
+  <form method="post" action="{% url 'marches:dossier_etape' d.pk p.code %}" onsubmit="return confirm('{% if p.faite %}Décocher « {{ p.libelle }} » : cette étape n\'est pas faite ?{% else %}Cocher « {{ p.libelle }} » : cette étape est faite ?{% if p.code == 'conformite' %} Toutes les exigences de la checklist seront marquées couvertes.{% endif %}{% endif %}')">{% csrf_token %}
     <input type="hidden" name="suite" value="{{ request.get_full_path }}">
-    <button class="pastille {% if p.faite %}faite{% endif %}" type="submit" {% if p.code == 'go' or p.code == 'dce' or not d.a_travailler %}disabled title="Se met à jour tout seul"{% else %}title="Toucher pour cocher ou décocher"{% endif %}>{% if p.faite %}✓ {% endif %}{{ p.libelle }}</button>
+    <button class="pastille {% if p.faite %}faite{% endif %}" type="submit" {% if p.code == 'go' or p.code == 'dce' or not d.a_travailler %}disabled title="Se met à jour tout seul"{% else %}title="Toucher pour cocher ou décocher"{% endif %}>{% if p.faite %}✓{% else %}○{% endif %} {{ p.libelle }}</button>
   </form>
 {% endfor %}
 </div>

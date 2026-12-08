@@ -72,6 +72,15 @@ class Statuts(TestCase):
         self.assertEqual(d.exigences.count(), n)
         self.assertTrue(d.journal.filter(type="Changement de statut").exists())
 
+    def test_pastille_cochee_puis_decochee_laisse_une_trace(self):
+        d = Dossier.objects.create(nom="X")
+        services.basculer_etape(d, "memoire")
+        services.basculer_etape(d, "memoire")
+        textes = list(d.journal.filter(type="Note interne").values_list("texte", flat=True))
+        self.assertIn("Pastille « Mémoire » cochée.", textes)
+        self.assertIn("Pastille « Mémoire » décochée.", textes)
+        self.assertNotIn("memoire", d.codes_faits())
+
     def test_cocher_une_etape_du_suivi_fait_avancer_le_statut(self):
         d = Dossier.objects.create(nom="X")
         self.assertTrue(services.basculer_etape(d, "suivi:depose"))

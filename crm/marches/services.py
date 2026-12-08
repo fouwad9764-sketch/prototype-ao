@@ -98,6 +98,10 @@ def creer_checklist(dossier: Dossier) -> int:
 def basculer_etape(dossier: Dossier, code: str, par=None) -> bool:
     """Coche ou décoche une étape manuelle. Renvoie True si elle est maintenant cochée."""
     existante = dossier.etapes.filter(code=code).first()
+    libelle = dict((c, l) for c, l, _ in regles.PASTILLES).get(code)
+    if libelle:  # on garde une trace : qui a coché ou décoché quoi
+        Evenement.objects.create(dossier=dossier, date=date.today(), type="Note interne", par=par,
+                                 texte=f"Pastille « {libelle} » {'décochée' if existante else 'cochée'}.")
     if existante:
         existante.delete()
         return False
