@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block titre %}Relance {{ c.nom }}{% endblock %}
-{% block fil %} › <a href="{% url 'rh:paie' %}">RH</a> › <a href="{% url 'rh:fiche' c.pk %}">{{ c.nom }}</a> › <strong>Relance éléments de paie</strong>{% endblock %}
+{% block fil %} › <a href="{% url 'rh:paie' %}">RH</a> › <a href="{% url 'rh:fiche' c.pk %}">{{ c.nom }}</a> › <strong>Relance fiche navette</strong>{% endblock %}
 {% block contenu %}
 <div class="carte pile" style="max-width:820px">
-  <h1 style="margin:0">Relance : éléments de paie de {{ nom_mois }}</h1>
+  <h1 style="margin:0">Relance : fiche navette de {{ nom_mois }}</h1>
   <p class="encadre" style="margin:0">L'appli n'envoie rien toute seule. Relis le texte, corrige-le si besoin, puis ouvre-le dans ta messagerie pour l'envoyer.</p>
   <div class="champ"><label>À</label><input type="text" value="{{ destinataire|default:'[adresse du client à compléter]' }}" readonly></div>
   <div class="champ"><label>Objet</label><input type="text" value="{{ objet }}" readonly></div>

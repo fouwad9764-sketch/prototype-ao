@@ -7,24 +7,24 @@ from noyau.chiffrement import TexteChiffre
 
 # Étapes du mois de paie d'un client, dans l'ordre.
 ETAPES = [
-    ("elements", "Éléments de paie reçus"),
+    ("elements", "Fiche navette reçue"),
     ("bulletins", "Bulletins faits dans Cegid"),
     ("envoi", "Bulletins envoyés au client"),
     ("dsn", "DSN envoyée"),
-    ("urssaf", "Compte URSSAF relevé"),
+    ("urssaf", "Compte CSSM relevé"),
     ("facture", "Facturé"),
 ]
 LIBELLES = dict(ETAPES)
-COURTS = {"elements": "Éléments reçus", "bulletins": "Bulletins Cegid", "envoi": "Bulletins envoyés",
-          "dsn": "DSN", "urssaf": "URSSAF", "facture": "Facturé"}
+COURTS = {"elements": "Fiche navette", "bulletins": "Bulletins Cegid", "envoi": "Bulletins envoyés",
+          "dsn": "DSN", "urssaf": "CSSM", "facture": "Facturé"}
 
 
 class CalendrierRH(models.Model):
     """Les dates limites du pôle RH (une seule ligne, réglable dans Réglages)."""
 
     jour_elements = models.PositiveSmallIntegerField(
-        "jour limite des éléments de paie (dans le mois)", default=25,
-        help_text="Les clients envoient leurs éléments avant ce jour du mois. [À VALIDER]")
+        "jour limite des éléments de paie (dans le mois)", default=20,
+        help_text="Les clients renvoient leur fiche navette (éléments de paie) avant ce jour du mois.")
     jour_dsn = models.PositiveSmallIntegerField(
         "jour limite de la DSN (mois suivant)", default=15,
         help_text="15 pour les entreprises de moins de 50 salariés, 5 au-delà. [À VALIDER]")
@@ -64,7 +64,7 @@ class MoisPaie(models.Model):
 
 
 class ReleveUrssaf(models.Model):
-    """La situation du compte URSSAF d'un client à une date (saisie, ou lue dans le relevé PDF par Mistral)."""
+    """La situation du compte CSSM d'un client à une date (saisie, ou lue dans le relevé PDF par Mistral)."""
 
     SITUATIONS = [(t, t) for t in ("À jour", "Débiteur", "Créditeur", "À vérifier")]
 
@@ -80,10 +80,10 @@ class ReleveUrssaf(models.Model):
 
     class Meta:
         ordering = ["-date_releve", "-saisi_le"]
-        verbose_name = "relevé URSSAF"
+        verbose_name = "relevé CSSM"
 
     def __str__(self):
-        return f"{self.client} · URSSAF {self.date_releve:%d/%m/%Y}"
+        return f"{self.client} · CSSM {self.date_releve:%d/%m/%Y}"
 
     @property
     def a_surveiller(self) -> bool:

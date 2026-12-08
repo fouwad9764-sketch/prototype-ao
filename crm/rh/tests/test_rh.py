@@ -142,9 +142,19 @@ class PaieDuMois(TestCase):
         self.assertEqual(MoisPaie.objects.count(), 1)
         self.assertEqual(services.preparer_mois(date(2024, 12, 1)), [])
 
+    def test_p03_toujours_dans_la_paie(self):
+        p3 = Prestation.objects.create(client=self.c, code="P03", statut="Active", type_mission="Ponctuelle")
+        self.assertIn(p3, [mp.prestation for mp in services.preparer_mois(self.mois)])
+
+    def test_fiche_navette_le_20(self):
+        self.assertEqual(services.echeances(self.mois)["elements"], date(2026, 11, 20))
+        mp = services.preparer_mois(self.mois)[0]
+        self.assertIn("fiche navette", services.relance_elements(mp)["corps"])
+
     def test_retard_et_prochaine_action(self):
         mp = services.preparer_mois(self.mois)[0]
         self.assertEqual(services.etat(mp, "elements", date(2026, 11, 20)), "a_faire")
+        self.assertEqual(services.etat(mp, "elements", date(2026, 11, 21)), "retard")
         self.assertEqual(services.etat(mp, "elements", date(2026, 11, 26)), "retard")
         self.assertEqual(services.prochaine_action(mp, date(2026, 11, 26))["code"], "elements")
         self.assertEqual(services.echeances(self.mois)["dsn"], date(2026, 12, 15))

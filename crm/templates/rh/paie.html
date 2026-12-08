@@ -6,7 +6,7 @@
   <a class="btn" href="?mois={{ precedent|date:'Y-m' }}" aria-label="Mois précédent">‹</a>
   <h1 style="margin:0">Paie de {{ nom_mois }}</h1>
   <a class="btn" href="?mois={{ suivant|date:'Y-m' }}" aria-label="Mois suivant">›</a>
-  <span class="pousse discret">Éléments attendus avant le {{ echeances.elements|date:"j F" }} · DSN avant le {{ echeances.dsn|date:"j F" }} · <a href="{% url 'rh:calendrier' %}">régler</a></span>
+  <span class="pousse discret">Fiches navette attendues avant le {{ echeances.elements|date:"j F" }} · DSN avant le {{ echeances.dsn|date:"j F" }} · <a href="{% url 'rh:calendrier' %}">régler</a></span>
 </div>
 
 {% if not lignes %}
@@ -22,10 +22,10 @@
 {% else %}
 <div class="grille-5 mt">
   <div class="tuile"><div class="valeur">{{ nb_clients }}</div><div class="libelle">clients ce mois-ci</div></div>
-  <div class="tuile {% if nb_elements_manquants %}fond-alerte{% endif %}"><div class="valeur">{{ nb_elements_manquants }}</div><div class="libelle">éléments de paie pas reçus</div></div>
+  <div class="tuile {% if nb_elements_manquants %}fond-alerte{% endif %}"><div class="valeur">{{ nb_elements_manquants }}</div><div class="libelle">fiches navette pas reçues</div></div>
   <div class="tuile"><div class="valeur">{{ nb_bulletins_a_faire }}</div><div class="libelle">bulletins à faire</div></div>
   <div class="tuile"><div class="valeur">{{ nb_dsn_a_faire }}</div><div class="libelle">DSN à envoyer · avant le {{ echeances.dsn|date:"j/m" }}</div></div>
-  <div class="tuile {% if nb_urssaf_a_surveiller %}fond-danger{% endif %}"><div class="valeur">{{ nb_urssaf_a_surveiller }}</div><div class="libelle">comptes URSSAF à surveiller</div></div>
+  <div class="tuile {% if nb_urssaf_a_surveiller %}fond-danger{% endif %}"><div class="valeur">{{ nb_urssaf_a_surveiller }}</div><div class="libelle">comptes CSSM à surveiller</div></div>
 </div>
 
 {% if cdd %}<div class="encadre mt">CDD qui se terminent dans les 30 jours : {% for s in cdd %}<a href="{% url 'rh:fiche' s.client_id %}#salaries">{{ s.nom }}</a> ({{ s.client.nom }}, le {{ s.date_fin_prevue|date:"j/m" }}){% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
@@ -36,7 +36,7 @@
     <tbody>{% for l in lignes %}{% include "rh/_ligne_paie.html" %}{% endfor %}</tbody>
   </table>
 </div>
-<p class="discret">Touche une case pour la cocher (ou la décocher). ✓ fait · ○ à faire · ✕ en retard. La liste se crée toute seule chaque mois à partir des prestations RH actives (P01, P02, P03 mensuelles).</p>
+<p class="discret">Touche une case pour la cocher (ou la décocher). ✓ fait · ○ à faire · ✕ en retard. La liste se crée toute seule chaque mois à partir des prestations RH actives (P01 et P02 mensuelles, P03).</p>
 <div class="barre"><a class="btn" href="{% url 'rh:client_nouveau' %}">+ Ajouter un client RH</a><a class="btn" href="{% url 'rh:importer' %}">Mettre à jour depuis le fichier Excel</a></div>
 {% endif %}
 {% endblock %}

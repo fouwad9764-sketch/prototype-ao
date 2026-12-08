@@ -1,2 +1,2 @@
 {% if l.action %}{% if l.action.retard %}<span class="etiquette danger">En retard</span> {% endif %}{{ l.action.libelle }}{% if l.action.code == 'elements' %} · <a href="{% url 'rh:relance' l.mp.pk %}">Relancer</a>{% endif %}{% else %}<span class="etiquette ok">Mois terminé</span>{% endif %}
-    {% if urssaf and urssaf.a_surveiller or l.urssaf and l.urssaf.a_surveiller %}<div><span class="etiquette alerte">URSSAF à surveiller</span></div>{% endif %}
+    {% if urssaf and urssaf.a_surveiller or l.urssaf and l.urssaf.a_surveiller %}<div><span class="etiquette alerte">CSSM à surveiller</span></div>{% endif %}

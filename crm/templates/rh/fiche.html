@@ -43,7 +43,7 @@
     </section>
 
     <section class="carte pile" id="urssaf">
-      <h2 style="margin:0">Compte URSSAF</h2>
+      <h2 style="margin:0">Compte CSSM</h2>
       {% with r=releves.0 %}{% if r %}
       <div class="grille-3">
         <div class="tuile {% if r.situation == 'Débiteur' %}fond-danger{% elif r.situation == 'À jour' %}fond-ok{% elif r.situation == 'À vérifier' %}fond-alerte{% endif %}"><div class="libelle">Situation</div><div class="valeur">{{ r.situation }}</div></div>
@@ -67,7 +67,7 @@
         </form>
       </details>
       {% if releves|length > 1 %}<div class="discret">Relevés précédents : {% for r in releves|slice:"1:" %}<a href="{% url 'rh:urssaf_modifier' r.pk %}">{{ r.date_releve|date:"d/m/Y" }} · {{ r.situation }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
-      <p class="discret" style="margin:0">Organisme qui encaisse les cotisations à Mayotte : URSSAF ou CSSM [À VALIDER].</p>
+      <p class="discret" style="margin:0">CSSM : caisse de sécurité sociale de Mayotte, guichet unique des cotisations.</p>
     </section>
   </div>
 

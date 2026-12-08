@@ -66,10 +66,10 @@ def relance(request, pk):
 @require_POST
 def relance_notee(request, pk):
     mp = get_object_or_404(MoisPaie.objects.select_related("prestation__client"), pk=pk)
-    services.journal(mp.prestation.client, f"Relance envoyée pour les éléments de paie de "
+    services.journal(mp.prestation.client, f"Relance envoyée pour la fiche navette de "
                                            f"{services.nom_mois(mp.mois)}", request.user)
     p = mp.prestation
-    p.derniere_intervention, p.derniere_intervention_quoi = timezone.localdate(), "Relance éléments de paie"
+    p.derniere_intervention, p.derniere_intervention_quoi = timezone.localdate(), "Relance fiche navette"
     p.save(update_fields=["derniere_intervention", "derniere_intervention_quoi", "maj_le"])
     messages.success(request, "Relance notée dans le journal du client.")
     return redirect("rh:fiche", mp.prestation.client_id)
@@ -162,7 +162,7 @@ def observations(request, pk):
     return redirect("rh:fiche", p.client_id)
 
 
-# ---------- Compte URSSAF ----------
+# ---------- Compte CSSM ----------
 @require_POST
 def urssaf_ajouter(request, pk):
     c = get_object_or_404(Client, pk=pk)
@@ -172,14 +172,14 @@ def urssaf_ajouter(request, pk):
         r.client, r.saisi_par = c, request.user
         r.save()
         _apres_releve(r, request.user)
-        messages.success(request, "Situation URSSAF enregistrée.")
+        messages.success(request, "Situation CSSM enregistrée.")
     else:
         messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
     return redirect(reverse("rh:fiche", args=[c.pk]) + "#urssaf")
 
 
 def _apres_releve(r: ReleveUrssaf, par):
-    services.journal(r.client, f"Compte URSSAF relevé : {r.situation}"
+    services.journal(r.client, f"Compte CSSM relevé : {r.situation}"
                                + (f", {r.montant_du} € dû" if r.montant_du else ""), par)
     mois = services.premier(r.date_releve)
     for mp in MoisPaie.objects.filter(prestation__client=r.client, mois=mois):
@@ -217,10 +217,10 @@ def urssaf_modifier(request, pk):
     form = ReleveUrssafForm(request.POST or None, instance=r)
     if request.method == "POST" and form.is_valid():
         form.save()
-        messages.success(request, "Situation URSSAF enregistrée.")
+        messages.success(request, "Situation CSSM enregistrée.")
         return redirect(reverse("rh:fiche", args=[r.client_id]) + "#urssaf")
     return render(request, "rh/formulaire.html", {**CTX, "vue": "clients", "form": form, "c": r.client,
-                                                  "releve": r, "titre": f"Compte URSSAF · {r.client.nom}"})
+                                                  "releve": r, "titre": f"Compte CSSM · {r.client.nom}"})
 
 
 def urssaf_fichier(request, pk):

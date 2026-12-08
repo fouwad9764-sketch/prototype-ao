@@ -1,6 +1,6 @@
 """Règles du pôle RH : le mois de paie de chaque client, ses échéances, ses retards et la prochaine action.
 
-Tout ici est du calcul simple (pas d'IA), pour être fiable. L'IA ne sert qu'à lire le relevé URSSAF.
+Tout ici est du calcul simple (pas d'IA), pour être fiable. L'IA ne sert qu'à lire le relevé CSSM.
 """
 
 import calendar
@@ -43,10 +43,13 @@ def _jour_du_mois(mois: date, jour: int) -> date:
 
 # ---------- Qui est concerné ce mois-ci ----------
 def prestations_du_mois(mois: date):
-    """Les prestations RH mensuelles actives pendant ce mois."""
+    """Les prestations RH actives pendant ce mois : P01 et P02 mensuelles, et toujours P03 (validé par le pôle RH)."""
+    from django.db.models import Q
+
     fin = _jour_du_mois(mois, 31)
+    ponctuelle = Q(type_mission="Ponctuelle") | Q(periodicite="Ponctuelle")
     qs = (Prestation.objects.filter(code__in=CODES_RH, statut="Active")
-          .exclude(type_mission="Ponctuelle").exclude(periodicite="Ponctuelle")
+          .exclude(ponctuelle & ~Q(code="P03"))
           .exclude(date_debut__gt=fin).exclude(date_fin__lt=mois)
           .select_related("client", "referent"))
     return qs
@@ -175,11 +178,11 @@ def relance_elements(mp: MoisPaie, signature: str = "") -> dict:
     """Le mail de relance pour les éléments de paie (préparé : c'est la personne qui l'envoie)."""
     client = mp.prestation.client
     limite = echeances(mp.mois)["elements"]
-    objet = f"Éléments de paie de {nom_mois(mp.mois)} – {client.nom}"
+    objet = f"Fiche navette de {nom_mois(mp.mois)} – {client.nom}"
     corps = (
         "Bonjour,\n\n"
-        f"Pour préparer les bulletins de paie de {nom_mois(mp.mois)}, merci de nous transmettre "
-        f"{'dès que possible' if date.today() > limite else f'avant le {limite:%d/%m/%Y}'} les éléments du mois :\n"
+        f"Pour préparer les bulletins de paie de {nom_mois(mp.mois)}, merci de nous retourner la fiche navette "
+        f"complétée {'dès que possible' if date.today() > limite else f'avant le {limite:%d/%m/%Y}'}, avec :\n"
         "- heures travaillées et heures supplémentaires ;\n"
         "- absences (maladie, congés, autres) ;\n"
         "- primes et avantages ;\n"
@@ -193,8 +196,8 @@ def relance_elements(mp: MoisPaie, signature: str = "") -> dict:
             "mailto": f"mailto:{quote(dest)}?subject={quote(objet)}&body={quote(corps)}"}
 
 
-# ---------- Relevé URSSAF lu par Mistral ----------
-P_URSSAF = """Voici le texte d'un relevé de compte de cotisations sociales (URSSAF ou caisse de sécurité sociale) \
+# ---------- Relevé CSSM lu par Mistral ----------
+P_CSSM = """Voici le texte d'un relevé de compte de cotisations sociales (CSSM, caisse de sécurité sociale de Mayotte) \
 d'une entreprise cliente.
 Réponds en JSON avec exactement ces clés :
 - "date_releve" : date du relevé au format AAAA-MM-JJ, ou "" ;
@@ -258,7 +261,7 @@ def lire_releve(nom: str, data: bytes) -> dict:
     texte = "\n".join(p.texte for p in lire_fichier(nom, data)).strip()
     if len(texte) < 40:
         raise IAErreur("Le relevé ne contient pas de texte lisible (scan ou photo ?). Remplis les cases à la main.")
-    reponse = demander(P_URSSAF.format(texte=texte[:30000]), json_attendu=True, tentatives=2, delai=90,
+    reponse = demander(P_CSSM.format(texte=texte[:30000]), json_attendu=True, tentatives=2, delai=90,
                        consignes=CONSIGNES_RH)
     try:
         brut = json.loads(reponse[reponse.find("{"):reponse.rfind("}") + 1])
