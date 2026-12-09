@@ -58,6 +58,8 @@ input[type=url], select, textarea {
   width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 10px;
   background: var(--surface); font: inherit; font-size: 16px; color: var(--encre); }
 textarea { min-height: 80px; }
+/* Safari (iPad) donne une largeur minimale aux dates : sans ça, la case dépasse de sa carte. */
+input[type=date] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; }
 input[type=file] { font-size: 15px; max-width: 100%; }
 label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
 .champ { margin-bottom: 16px; }
@@ -313,9 +315,9 @@ details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; f
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ----- Bouton « Une idée / un souci » ----- */
-.bouton-retour { position: fixed; right: 16px; bottom: 16px; z-index: 50; min-height: 44px; padding: 0 16px; border-radius: 99px;
-  border: 1px solid var(--bord); background: var(--surface); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600;
-  box-shadow: 0 4px 14px rgba(0,0,0,.12); cursor: pointer; }
+.pied { max-width: 1240px; margin: 0 auto; padding: 0 28px 28px; display: flex; justify-content: flex-end; }
+.bouton-retour { min-height: 44px; padding: 0 16px; border-radius: 99px; border: 1px solid var(--bord); background: var(--surface);
+  color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.menu-deroulant button.lien-menu { color: var(--accent); }
 .dialogue { border: 0; border-radius: 16px; padding: 20px; width: min(520px, calc(100vw - 32px)); box-sizing: border-box; }
 .dialogue::backdrop { background: rgba(0,0,0,.35); }
-main.page { padding-bottom: 72px; }
