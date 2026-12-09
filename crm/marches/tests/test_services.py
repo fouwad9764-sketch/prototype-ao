@@ -176,3 +176,13 @@ class PastillesAutomatiques(TestCase):
                   "Attestation d'assurance RC professionnelle"):
             DocumentCoffre.objects.create(client=c, type=t, date_fin=date.today() + timedelta(days=60))
         self.assertIn("fiche_client", self.vertes())
+
+
+class LienAnnonce(TestCase):
+    def test_le_dossier_montre_le_lien_de_l_annonce(self):
+        from noyau.outils_tests import membre
+        a = Avis.objects.create(titre="Travaux CHM", lien="https://www.marches-publics.info/avis/123")
+        d = Dossier.objects.create(nom="CHM lot 9", avis=a)
+        self.client.force_login(membre("u"))
+        self.assertContains(self.client.get(f"/marches-publics/dossiers/{d.pk}/"),
+                            'href="https://www.marches-publics.info/avis/123"')
