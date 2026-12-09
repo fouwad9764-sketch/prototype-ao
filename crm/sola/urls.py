@@ -28,6 +28,7 @@ urlpatterns = [
     path("marches-publics/", include("marches.urls")),
     path("courrier/", include("courrier.urls")),
     path("rh/", include("rh.urls")),
+    path("facturation/", include("facturation.urls")),
     path("administration/", admin.site.urls),
 ]
 if settings.DEBUG:

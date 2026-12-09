@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titre %}Relance {{ f.numero }}{% endblock %}
+{% block fil %} › Facturation › <a href="{% url 'facturation:paiements' %}">Paiements</a> › <strong>Relance {{ f.numero }}</strong>{% endblock %}
+{% block contenu %}
+<div class="carte pile" style="max-width:820px">
+  <h1 style="margin:0">{% if ferme %}Relance ferme{% else %}Relance{% endif %} : facture {{ f.numero }} · {{ f.client.nom }}</h1>
+  <p class="encadre" style="margin:0">L'appli n'envoie rien toute seule. Relis le texte, puis ouvre-le dans ta messagerie pour l'envoyer.</p>
+  <div class="champ"><label for="r-a">À</label><input id="r-a" type="text" value="{{ destinataire|default:'[adresse du client à compléter]' }}" readonly></div>
+  <div class="champ"><label for="r-objet">Objet</label><input id="r-objet" type="text" value="{{ objet }}" readonly></div>
+  <div class="champ"><label for="r-corps">Message</label><textarea id="r-corps" rows="14" readonly>{{ corps }}</textarea></div>
+  <div class="barre" style="margin:0"><a class="btn principal" href="{{ mailto }}">Ouvrir dans ma messagerie</a>
+    <form method="post" action="{% url 'facturation:relance_faite' f.pk %}">{% csrf_token %}<button class="btn" type="submit">J'ai envoyé la relance</button></form>
+    <a class="btn" href="{% url 'facturation:paiements' %}">Retour</a></div>
+  {% if not destinataire %}<p class="discret" style="margin:0">Aucune adresse mail : <a href="{% url 'facturation:client' f.client.pk %}?suite={{ request.get_full_path|urlencode }}">ajoute-la au contact du client</a>.</p>{% endif %}
+</div>
+{% endblock %}

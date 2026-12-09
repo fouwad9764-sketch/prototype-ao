@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "marches",
     "courrier",
     "rh",
+    "facturation",
 ]
 
 MIDDLEWARE = [

@@ -287,7 +287,8 @@ class DroitsParPole(TestCase):
     def test_facturation_seule_ne_voit_pas_les_marches(self):
         z = membre("zaina", poles=("facturation",), password="x", first_name="Zaina")
         self.client.force_login(z)
-        accueil = self.client.get("/")
+        self.assertRedirects(self.client.get("/"), "/facturation/")
+        accueil = self.client.get("/facturation/")
         self.assertContains(accueil, "Facturation")
         self.assertNotContains(accueil, "Marchés publics")
         for url in ("/marches-publics/dossiers/", "/clients/", "/courrier/"):

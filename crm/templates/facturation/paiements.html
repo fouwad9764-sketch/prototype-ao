@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Paiements et relances{% endblock %}
+{% block fil %} › Facturation › <strong>Paiements et relances</strong>{% endblock %}
+{% block contenu %}
+<div class="barre"><h1 style="margin:0">Paiements et relances</h1><span class="pousse"></span>
+  <a class="btn" href="{% url 'facturation:export' %}?mois={{ aujourd_hui|date:'Y-m' }}">Export pour Oxygène</a></div>
+
+<div class="grille-4 mt">
+  <div class="tuile"><div class="valeur">{{ facture_annee }}</div><div class="libelle">facturé en {{ aujourd_hui|date:"Y" }}</div></div>
+  <div class="tuile"><div class="valeur">{{ en_attente }}</div><div class="libelle">en attente de paiement</div></div>
+  <div class="tuile fond-danger"><div class="valeur">{{ en_retard }}</div><div class="libelle">en retard</div></div>
+  <div class="tuile">
+    <form method="post" action="{% url 'facturation:releve' %}" enctype="multipart/form-data" class="pile" style="gap:8px">{% csrf_token %}
+      <div class="libelle" style="margin:0">Déposer un relevé bancaire (PDF) : Mistral repère les virements reçus.</div>
+      {% include "_choix_fichier.html" with champ=releve_form.fichier %}
+      <button class="btn petit principal" type="submit">Lire le relevé</button></form>
+  </div>
+</div>
+
+<div class="barre mt">{% for k, libelle, n in filtres %}<a class="puce-filtre {% if k == filtre %}actif{% endif %}" href="?filtre={{ k }}">{{ libelle }}{% if n %} ({{ n }}){% endif %}</a>{% endfor %}</div>
+
+<div class="tableau mt"><table style="min-width:0">
+  <thead><tr><th>N°</th><th>Client</th><th>Montant</th><th>Échéance</th><th>État</th><th>Que faire</th></tr></thead>
+  <tbody>{% for x in factures %}{% with f=x.f %}
+    <tr><td><a href="{% url 'facturation:facture' f.pk %}">{{ f.numero }}</a>{% if f.type == "Avoir" %} <span class="etiquette">Avoir</span>{% endif %}</td>
+      <td>{{ f.client.nom }}</td><td>{{ x.total }}</td><td>{{ f.date_echeance|date:"d/m/Y"|default:"—" }}</td>
+      <td>{% if f.statut == "Payée" %}<span class="etiquette ok">Payée le {{ f.payee_le|date:"d/m" }}</span>
+        {% elif x.retard %}<span class="etiquette danger">Retard {{ x.retard }} j</span>
+        {% else %}<span class="etiquette">{{ f.statut }}</span>{% endif %}
+        {% if f.nb_relances %}<div class="discret">{{ f.nb_relances }} relance{{ f.nb_relances|pluralize }}, dernière le {{ f.derniere_relance|date:"d/m" }}</div>{% endif %}</td>
+      <td>{% if f.a_encaisser %}<div class="barre" style="margin:0;gap:6px">
+          {% if x.niveau %}<a class="btn petit principal" href="{% url 'facturation:relance' f.pk %}">{% if x.niveau == 2 %}Relance ferme{% else %}Relancer{% endif %}</a>{% endif %}
+          <form method="post" action="{% url 'facturation:payee' f.pk %}" onsubmit="return confirm('Marquer la facture {{ f.numero }} payée aujourd\'hui ?')">{% csrf_token %}<input type="hidden" name="suite" value="{{ request.get_full_path }}"><button class="btn petit" type="submit">Marquer payée</button></form>
+        </div>{% endif %}</td></tr>
+  {% endwith %}{% empty %}<tr><td colspan="6" class="vide">{% if filtre == "relancer" %}Aucune facture à relancer.{% else %}Aucune facture.{% endif %}</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="discret">Relance courtoise à partir de 7 jours de retard, plus ferme à 30 jours (réglable dans les réglages). Chaque mail est préparé : c'est toi qui l'envoies. Rien n'est marqué payé sans ta confirmation.</p>
+{% endblock %}

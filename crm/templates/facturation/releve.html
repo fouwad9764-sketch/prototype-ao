@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Relevé bancaire{% endblock %}
+{% block fil %} › Facturation › <a href="{% url 'facturation:paiements' %}">Paiements</a> › <strong>Relevé bancaire</strong>{% endblock %}
+{% block contenu %}
+<h1>Virements reçus</h1>
+<p class="encadre">Mistral a lu le relevé et propose, pour chaque virement, la facture du même montant. Rien n'est marqué payé sans ton accord : confirme ligne par ligne.</p>
+<div class="tableau"><table style="min-width:0">
+  <thead><tr><th>Date</th><th>Montant</th><th>Libellé du relevé</th><th>Facture proposée</th><th></th></tr></thead>
+  <tbody>{% for p in propositions %}
+    <tr><td>{{ p.date|date:"d/m/Y"|default:"—" }}</td><td>{{ p.montant|prix }}</td><td>{{ p.libelle }}</td>
+      <td>{% if p.facture %}<a href="{% url 'facturation:facture' p.facture.pk %}">{{ p.facture.numero }}</a> · {{ p.facture.client.nom }}
+        {% elif p.possibles %}Plusieurs factures de ce montant : {% for f in p.possibles %}<a href="{% url 'facturation:facture' f.pk %}">{{ f.numero }}</a> ({{ f.client.nom }}){% if not forloop.last %}, {% endif %}{% endfor %}
+        {% else %}<span class="discret">Aucune facture en attente de ce montant.</span>{% endif %}</td>
+      <td>{% if p.facture %}<form method="post" action="{% url 'facturation:payee' p.facture.pk %}">{% csrf_token %}
+          <input type="hidden" name="le" value="{{ p.date|date:'Y-m-d' }}"><input type="hidden" name="montant" value="{{ p.montant }}">
+          <input type="hidden" name="libelle" value="{{ p.libelle }}"><input type="hidden" name="suite" value="{% url 'facturation:paiements' %}?filtre=payees">
+          <button class="btn petit principal" type="submit">Confirmer</button></form>{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5" class="vide">Aucun virement reçu trouvé dans ce relevé.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="discret">Un virement dont le montant n'apparaît pas tel quel dans le relevé est écarté (garde-fou contre les erreurs de lecture).</p>
+<a class="btn" href="{% url 'facturation:paiements' %}">Retour aux paiements</a>
+{% endblock %}

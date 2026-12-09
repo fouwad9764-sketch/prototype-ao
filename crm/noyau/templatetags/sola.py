@@ -45,3 +45,12 @@ def euros(valeur):
 def get(dico, cle):
     """Valeur d'un dictionnaire dans un gabarit : {{ d|get:cle }}."""
     return dico.get(cle) if hasattr(dico, "get") else None
+
+
+@register.filter
+def prix(valeur):
+    """Montant avec centimes : « 1 234,50 € »."""
+    if valeur in (None, ""):
+        return ""
+    from facturation.services import euros as _euros
+    return _euros(valeur)

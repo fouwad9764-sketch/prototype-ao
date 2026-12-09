@@ -14,7 +14,7 @@
   <nav class="poles" aria-label="Pôles">
     {% if acces_marches %}
     <div class="groupe-menu">
-      <button type="button" class="pole {% if espace != 'rh' and vue or espace == 'clients' or espace == 'courrier' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
+      <button type="button" class="pole {% if espace != 'rh' and espace != 'facturation' and vue or espace == 'clients' or espace == 'courrier' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
         Marchés publics{% if nb_mails_a_traiter %} <span class="badge-compte" title="Mails à traiter">{{ nb_mails_a_traiter }}</span>{% endif %} <span class="fleche" aria-hidden="true">▾</span></button>
       <div class="menu-deroulant" id="menu-mp" hidden>
         <a class="{% if vue == 'veille' %}actif{% endif %}" href="{% url 'marches:veille' %}">Veille</a>
@@ -35,6 +35,18 @@
         <hr>
         <a class="{% if espace == 'rh' and vue == 'importer' %}actif{% endif %}" href="{% url 'rh:importer' %}">Importer le fichier de suivi</a>
         <a class="{% if espace == 'rh' and vue == 'calendrier' %}actif{% endif %}" href="{% url 'rh:calendrier' %}">Dates limites</a>
+      </div>
+    </div>
+    {% endif %}
+    {% if acces_facturation %}
+    <div class="groupe-menu">
+      <button type="button" class="pole {% if espace == 'facturation' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-facturation">Facturation <span class="fleche" aria-hidden="true">▾</span></button>
+      <div class="menu-deroulant" id="menu-facturation" hidden>
+        <a class="{% if espace == 'facturation' and vue == 'a_facturer' %}actif{% endif %}" href="{% url 'facturation:a_facturer' %}">À facturer</a>
+        <a class="{% if espace == 'facturation' and vue == 'paiements' %}actif{% endif %}" href="{% url 'facturation:paiements' %}">Paiements et relances</a>
+        <hr>
+        <a href="{% url 'facturation:facture_nouvelle' %}">Facture libre</a>
+        <a class="{% if espace == 'facturation' and vue == 'reglages' %}actif{% endif %}" href="{% url 'facturation:reglages' %}">Réglages de facturation</a>
       </div>
     </div>
     {% endif %}

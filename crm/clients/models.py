@@ -40,6 +40,7 @@ class Client(models.Model):
     mots_cles = models.TextField("mots-clés de veille", blank=True,
                                  help_text="Séparés par des virgules. Servent à rapprocher les avis de ce client.")
     contact = TexteChiffre("contact (nom, mail, téléphone)", blank=True)
+    adresse = models.TextField("adresse de facturation", blank=True)
     notes = TexteChiffre(blank=True)
     ca_n1 = models.DecimalField("CA N-1 (€)", max_digits=14, decimal_places=0, null=True, blank=True)
     ca_n2 = models.DecimalField("CA N-2 (€)", max_digits=14, decimal_places=0, null=True, blank=True)

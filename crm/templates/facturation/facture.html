@@ -1,0 +1,92 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}{{ f.type }} {{ f.numero|default:"brouillon" }}{% endblock %}
+{% block fil %} › Facturation › <a href="{% if f.modifiable %}{% url 'facturation:a_facturer' %}{% else %}{% url 'facturation:paiements' %}?filtre=toutes{% endif %}">{% if f.modifiable %}À facturer{% else %}Paiements{% endif %}</a> › <strong>{% if f.numero %}{{ f.numero }}{% else %}Brouillon · {{ f.client.nom }}{% endif %}</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <h1 style="margin:0">{% if f.numero %}{{ f.type }} {{ f.numero }}{% else %}{{ f.type }} (brouillon){% endif %} · {{ f.client.nom }}</h1>
+  <span class="etiquette {% if f.statut == 'Payée' %}ok{% elif f.statut == 'Brouillon' %}alerte{% else %}accent{% endif %}">{{ f.statut }}</span>
+</div>
+
+<div class="col-large mt">
+  <section class="carte pile">
+    <div class="barre" style="margin:0;align-items:flex-start">
+      <div class="discret" style="line-height:1.6">Facturé à<br><strong style="color:var(--encre)">{{ f.client.nom }}</strong><br>
+        {% if f.client.adresse %}<span style="white-space:pre-line">{{ f.client.adresse }}</span>{% else %}<span style="color:var(--danger)">Adresse manquante</span>{% endif %}<br>
+        <a href="{% url 'facturation:client' f.client.pk %}?suite={{ request.get_full_path|urlencode }}">Modifier les coordonnées de facturation</a></div>
+      <div class="pousse discret" style="text-align:right;line-height:1.6">
+        {% if f.date_facture %}Date : {{ f.date_facture|date:"d/m/Y" }}<br>{% endif %}
+        {% if f.date_echeance %}Échéance : {{ f.date_echeance|date:"d/m/Y" }}<br>{% endif %}
+        {% if f.mois %}Mois facturé : {{ f.mois|date:"F Y" }}<br>{% endif %}
+        {% if f.avoir_de %}Avoir sur <a href="{% url 'facturation:facture' f.avoir_de.pk %}">{{ f.avoir_de.numero }}</a>{% endif %}</div>
+    </div>
+
+    {% if f.modifiable %}
+      {% for l, form in lignes %}
+      <form method="post" action="{% url 'facturation:ligne_modifier' l.pk %}" class="ligne-facture">{% csrf_token %}
+        <label>Désignation{{ form.designation }}</label>
+        <label>Période{{ form.periode }}</label>
+        <label>Qté{{ form.quantite }}</label>
+        <label>Prix unitaire (€){{ form.prix_unitaire }}</label>
+        <div class="barre" style="margin:0;align-self:end"><button class="btn petit" type="submit">Enregistrer</button>
+          <button class="btn petit" type="submit" name="supprimer" value="1" onclick="return confirm('Retirer cette ligne ?')">Retirer</button></div>
+      </form>
+      {% empty %}<p class="discret" style="margin:0">Aucune ligne pour l'instant.</p>{% endfor %}
+      <details><summary class="btn petit">+ Ajouter une ligne</summary>
+        <form method="post" action="{% url 'facturation:ligne_ajouter' f.pk %}" class="ligne-facture mt">{% csrf_token %}
+          <label>Désignation{{ nouvelle.designation }}</label>
+          <label>Période{{ nouvelle.periode }}</label>
+          <label>Qté{{ nouvelle.quantite }}</label>
+          <label>Prix unitaire (€){{ nouvelle.prix_unitaire }}</label>
+          <div style="align-self:end"><button class="btn petit principal" type="submit">Ajouter</button></div>
+        </form></details>
+      <form method="post" action="{% url 'facturation:note' f.pk %}" class="barre" style="margin:0">{% csrf_token %}
+        <label for="note" style="margin:0;flex:1">Note imprimée sur la facture (facultatif)<input type="text" id="note" name="note" value="{{ f.note }}" maxlength="300"></label>
+        <button class="btn petit" type="submit" style="align-self:end">Enregistrer la note</button></form>
+    {% else %}
+      <div class="tableau" style="border:0"><table style="min-width:0">
+        <thead><tr><th>Désignation</th><th>Période</th><th>Qté</th><th>Prix unitaire</th><th>Montant</th></tr></thead>
+        <tbody>{% for l, form in lignes %}<tr><td>{{ l.designation }}</td><td>{{ l.periode }}</td><td>{{ l.quantite|floatformat:"-2" }}</td><td>{{ l.prix_unitaire|prix }}</td><td>{{ l.montant|prix }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      {% if f.note %}<p class="discret" style="margin:0">{{ f.note }}</p>{% endif %}
+    {% endif %}
+    <div class="totaux">
+      <div><span>Total HT</span><span>{{ total }}</span></div>
+      <div class="discret"><span>TVA</span><span>0,00 €</span></div>
+      <div class="net"><span>{% if f.type == "Avoir" %}Montant de l'avoir{% else %}Net à payer{% endif %}</span><span>{{ total }}</span></div>
+    </div>
+    <p class="discret" style="margin:0">{{ reglages.mention_tva }}{% if f.type == "Facture" %} · paiement à {{ reglages.delai_paiement }} jours{% endif %}.</p>
+  </section>
+
+  <aside class="pile">
+    {% if f.modifiable %}
+    <div class="encadre" style="margin:0"><strong>Brouillon.</strong> Tu peux tout modifier. Une fois validée, la facture reçoit son numéro définitif et ne se modifie plus : on corrige par un avoir.</div>
+    {% endif %}
+    <section class="carte pile">
+      <a class="btn" href="{% url 'facturation:pdf' f.pk %}" target="_blank" rel="noopener">{% if f.numero %}Télécharger le PDF{% else %}Aperçu PDF{% endif %}</a>
+      {% if f.modifiable %}
+        {% if problemes %}<div class="erreur">{% for p in problemes %}<div>{{ p }}</div>{% endfor %}</div>{% endif %}
+        <form method="post" action="{% url 'facturation:valider' f.pk %}" onsubmit="return confirm('Valider : la facture reçoit son numéro définitif et ne pourra plus être modifiée. Continuer ?')">{% csrf_token %}
+          <button class="btn principal" type="submit" style="width:100%" {% if problemes %}disabled{% endif %}>Valider {% if f.type == "Avoir" %}l'avoir{% else %}la facture{% endif %}</button></form>
+        <form method="post" action="{% url 'facturation:supprimer' f.pk %}" onsubmit="return confirm('Supprimer ce brouillon ?')">{% csrf_token %}
+          <button class="btn" type="submit" style="width:100%">Supprimer le brouillon</button></form>
+      {% else %}
+        {% if mail %}<a class="btn principal" href="{{ mail.mailto }}">Préparer le mail au client</a>
+        <p class="discret" style="margin:0">Le mail s'ouvre dans ta messagerie : joins-y le PDF téléchargé, puis envoie-le.{% if not mail.destinataire %} Aucune adresse mail dans le contact du client.{% endif %}</p>{% endif %}
+        {% if f.statut == "Validée" %}<form method="post" action="{% url 'facturation:envoyee' f.pk %}">{% csrf_token %}<input type="hidden" name="suite" value="{{ request.get_full_path }}">
+          <button class="btn" type="submit" style="width:100%">J'ai envoyé la facture</button></form>{% endif %}
+        {% if f.a_encaisser %}
+        <form method="post" action="{% url 'facturation:payee' f.pk %}" class="pile" style="gap:8px">{% csrf_token %}<input type="hidden" name="suite" value="{{ request.get_full_path }}">
+          <label for="{{ payee_form.le.id_for_label }}" style="margin:0">Payée le{{ payee_form.le }}</label>
+          <button class="btn" type="submit">Marquer payée</button></form>
+        {% endif %}
+        {% if f.type == "Facture" %}<form method="post" action="{% url 'facturation:avoir' f.pk %}" onsubmit="return confirm('Préparer un avoir qui annule cette facture ?')">{% csrf_token %}
+          <button class="btn" type="submit" style="width:100%">Corriger par un avoir</button></form>{% endif %}
+      {% endif %}
+    </section>
+    {% if avertissements %}<section class="carte pile"><h2 style="margin:0;font-size:16px">À savoir</h2>{% for a in avertissements %}<p class="discret" style="margin:0">{{ a }}</p>{% endfor %}</section>{% endif %}
+    {% if f.paiements.all %}<section class="carte pile"><h2 style="margin:0;font-size:16px">Paiements reçus</h2>{% for p in f.paiements.all %}<div>{{ p.date|date:"d/m/Y" }} · {{ p.montant|prix }}{% if p.libelle %}<div class="discret">{{ p.libelle }}</div>{% endif %}</div>{% endfor %}</section>{% endif %}
+    {% for a in f.avoirs.all %}<p class="discret" style="margin:0">Avoir : <a href="{% url 'facturation:facture' a.pk %}">{{ a.numero|default:"brouillon" }}</a></p>{% endfor %}
+    <p class="discret" style="margin:0">Facture électronique (Factur-X / plateforme agréée) : à mettre en place quand la plateforme sera choisie. [À VALIDER]</p>
+  </aside>
+</div>
+{% endblock %}

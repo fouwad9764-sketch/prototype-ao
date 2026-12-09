@@ -1,0 +1,59 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}À facturer · {{ nom_mois }}{% endblock %}
+{% block fil %} › Facturation › <strong>À facturer</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <a class="btn" href="?mois={{ precedent|date:'Y-m' }}" aria-label="Mois précédent">‹</a>
+  <h1 style="margin:0">À facturer · {{ nom_mois }}</h1>
+  <a class="btn" href="?mois={{ suivant|date:'Y-m' }}" aria-label="Mois suivant">›</a>
+  <span class="pousse"></span>
+  <a class="btn" href="{% url 'facturation:facture_nouvelle' %}">+ Facture libre</a>
+</div>
+
+{% if reglages_manquants %}<div class="encadre mt">Avant la première facture, complète les <a href="{% url 'facturation:reglages' %}">réglages de facturation</a> : {{ reglages_manquants|join:", " }}.</div>{% endif %}
+
+<div class="grille-4 mt">
+  <div class="tuile"><div class="valeur">{{ nb_prets }}</div><div class="libelle">prestations prêtes à facturer</div></div>
+  <div class="tuile"><div class="valeur">{{ total_prets }}</div><div class="libelle">total prêt ce mois-ci</div></div>
+  <div class="tuile {% if brouillons %}fond-alerte{% endif %}"><div class="valeur">{{ brouillons|length }}</div><div class="libelle">brouillons à valider</div></div>
+  <a class="tuile {% if nb_retard %}fond-danger{% endif %}" href="{% url 'facturation:paiements' %}" style="text-decoration:none;color:inherit"><div class="valeur">{{ nb_retard }}</div><div class="libelle">factures impayées en retard</div></a>
+</div>
+
+{% if brouillons %}
+<section class="carte pile mt" id="brouillons">
+  <h2 style="margin:0">Brouillons à vérifier et valider</h2>
+  <div class="tableau" style="border:0"><table style="min-width:0">
+    <thead><tr><th>Client</th><th>Mois</th><th>Lignes</th><th>Montant</th><th></th></tr></thead>
+    <tbody>{% for f in brouillons %}
+      <tr><td><strong>{{ f.client.nom }}</strong>{% if f.type == "Avoir" %} <span class="etiquette alerte">Avoir</span>{% endif %}</td>
+        <td>{{ f.mois|date:"F Y"|default:"—" }}</td><td>{{ f.lignes.all|length }}</td><td>{{ f.total|prix }}</td>
+        <td><a class="btn petit principal" href="{% url 'facturation:facture' f.pk %}">Vérifier</a></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<form method="post" action="{% url 'facturation:preparer' %}" class="mt">{% csrf_token %}
+  <input type="hidden" name="mois" value="{{ mois|date:'Y-m' }}">
+  {% if candidats %}
+  <div class="tableau"><table style="min-width:0">
+    <thead><tr><th><span class="sr-only">Choisir</span></th><th>Client</th><th>Ce qui est à facturer</th><th>Pôle</th><th>Montant</th><th>Où en est-on</th></tr></thead>
+    <tbody>{% for c in candidats %}
+      <tr>
+        <td><input type="checkbox" name="cle" value="{{ c.cle }}" id="cle-{{ c.cle }}" {% if c.pret %}checked{% endif %} {% if not c.pret and not c.montant_libre %}disabled{% endif %} aria-label="Facturer {{ c.designation }} à {{ c.client.nom }}" style="width:22px;height:22px"></td>
+        <td><strong>{{ c.client.nom }}</strong>{% if not c.client.adresse %}<div><a class="discret" href="{% url 'facturation:client' c.client.pk %}?suite={{ request.get_full_path|urlencode }}">adresse à compléter</a></div>{% endif %}</td>
+        <td><label for="cle-{{ c.cle }}" style="margin:0;font-weight:400">{{ c.designation }}</label>{% if c.periode %}<div class="discret">{{ c.periode }}</div>{% endif %}</td>
+        <td><span class="etiquette accent">{{ c.pole }}</span></td>
+        <td>{% if c.montant_libre %}<label class="sr-only" for="montant-{{ c.cle }}">Montant pour {{ c.client.nom }}</label><input type="text" inputmode="decimal" name="montant_{{ c.cle }}" id="montant-{{ c.cle }}" placeholder="montant €" style="width:120px">{% elif c.tarif is not None %}{{ c.tarif|prix }}{% else %}<span style="color:var(--danger);font-weight:600">Tarif manquant</span>{% endif %}</td>
+        <td>{% if c.pret %}Prête{% elif c.raison == "tarif manquant" and c.prestation %}{% if acces_rh and c.pole == "RH" %}<a href="{% url 'rh:prestation_modifier' c.prestation.pk %}">Saisir le tarif</a>{% else %}Tarif à saisir dans la prestation{% endif %}{% elif c.montant_libre %}Saisis le montant, puis coche{% else %}<span style="color:var(--alerte)">Pas encore : {{ c.raison }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  <div class="barre mt"><button class="btn principal" type="submit">Préparer les brouillons cochés</button>
+    <a class="btn" href="{% url 'facturation:export' %}?mois={{ mois|date:'Y-m' }}">Export du mois pour Oxygène (CSV)</a></div>
+  {% else %}
+  <div class="carte"><p style="margin:0">Rien à facturer pour {{ nom_mois }} pour l'instant. Les prestations terminées par chaque pôle (paie dont la DSN est envoyée, compta, dossiers déposés…) arrivent ici toutes seules.</p></div>
+  {% endif %}
+</form>
+<p class="discret">Une facture par client : plusieurs prestations du même client vont sur la même facture. Les tarifs viennent du fichier de suivi (sans TVA à Mayotte). Rien ne part sans validation.</p>
+{% endblock %}

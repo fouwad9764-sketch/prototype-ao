@@ -9,11 +9,11 @@ DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
 class ClientForm(forms.ModelForm):
     class Meta:
         model = Client
-        fields = ["nom", "forme", "siret", "secteur", "activite", "mots_cles", "contact", "ca_n1", "ca_n2", "ca_n3", "notes"]
+        fields = ["nom", "forme", "siret", "secteur", "activite", "mots_cles", "contact", "adresse", "ca_n1", "ca_n2", "ca_n3", "notes"]
         widgets = {
             "secteur": forms.TextInput(attrs={"list": "secteurs", "placeholder": "BTP, nettoyage, espaces verts…"}),
             "mots_cles": forms.Textarea(attrs={"rows": 2, "placeholder": "voirie, terrassement, réseaux"}),
-            "contact": forms.Textarea(attrs={"rows": 2}),
+            "contact": forms.Textarea(attrs={"rows": 2}), "adresse": forms.Textarea(attrs={"rows": 2}),
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
 
