@@ -353,3 +353,27 @@ class MotDePasseProvisoire(TestCase):
                                                                      "new_password2": "Autre-Provisoire-9"})
         u.refresh_from_db()
         self.assertTrue(u.doit_changer_mdp)
+
+
+class IdeesEtSoucis(TestCase):
+    def test_signaler_puis_copier_pour_claude(self):
+        from noyau.models import Retour
+        from noyau.outils_tests import membre
+        self.client.force_login(membre("zaina", poles=("facturation",), first_name="Zaina"))
+        r = self.client.post("/idees-et-soucis/nouveau/", {"texte": "Le bouton X ne marche pas", "page": "/rh/"})
+        self.assertEqual(r.status_code, 302)
+        ret = Retour.objects.get()
+        self.assertEqual(ret.page, "/rh/")
+        page = self.client.get("/idees-et-soucis/")
+        self.assertContains(page, "Copier pour Claude")
+        self.assertContains(page, "Le bouton X ne marche pas")
+        self.client.post(f"/idees-et-soucis/{ret.pk}/traite/")
+        ret.refresh_from_db()
+        self.assertEqual(ret.statut, "Traité")
+        self.assertNotContains(self.client.get("/idees-et-soucis/"), "Copier pour Claude")
+
+    def test_page_externe_refusee(self):
+        from noyau.outils_tests import membre
+        self.client.force_login(membre("u"))
+        r = self.client.post("/idees-et-soucis/nouveau/", {"texte": "x", "page": "https://ailleurs.example/"})
+        self.assertEqual(r.url, "/idees-et-soucis/")

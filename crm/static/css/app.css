@@ -311,3 +311,11 @@ details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; f
 .etape-rh .corps { flex: 1; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ----- Bouton « Une idée / un souci » ----- */
+.bouton-retour { position: fixed; right: 16px; bottom: 16px; z-index: 50; min-height: 44px; padding: 0 16px; border-radius: 99px;
+  border: 1px solid var(--bord); background: var(--surface); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600;
+  box-shadow: 0 4px 14px rgba(0,0,0,.12); cursor: pointer; }
+.dialogue { border: 0; border-radius: 16px; padding: 20px; width: min(520px, calc(100vw - 32px)); box-sizing: border-box; }
+.dialogue::backdrop { background: rgba(0,0,0,.35); }
+main.page { padding-bottom: 72px; }

@@ -232,3 +232,47 @@ def compte_activer(request, pk):
         u.save(update_fields=["is_active"])
         messages.success(request, f"Compte de {u.prenom} {'réactivé' if u.is_active else 'désactivé : il ne peut plus se connecter'}.")
     return redirect("reglages")
+
+
+# ----- Idées et soucis (bouton sur toutes les pages) -----
+@require_POST
+def retour_nouveau(request):
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from .models import Retour
+
+    texte = (request.POST.get("texte") or "").strip()
+    page = request.POST.get("page", "")[:300]
+    if texte:
+        Retour.objects.create(par=request.user, page=page, texte=texte[:5000])
+        messages.success(request, "Merci ! C'est noté dans « Idées et soucis ».")
+    if page and url_has_allowed_host_and_scheme(page, allowed_hosts={request.get_host()}):
+        return redirect(page)
+    return redirect("retours")
+
+
+def retours(request):
+    from .models import Retour
+
+    tous = list(Retour.objects.select_related("par")[:200])
+    nouveaux = [r for r in tous if r.statut == Retour.NOUVEAU]
+    pour_claude = "Retours de l'équipe sur l'appli SOLA :\n\n" + "\n\n".join(
+        f"- [{r.cree_le:%d/%m/%Y}] {r.par.prenom if r.par else '?'}, page {r.page or '?'} :\n  {r.texte}"
+        for r in reversed(nouveaux))
+    return render(request, "noyau/retours.html", {"retours": tous, "nb_nouveaux": len(nouveaux),
+                                                  "pour_claude": pour_claude, "espace": "accueil"})
+
+
+@require_POST
+def retour_traite(request, pk):
+    from django.utils import timezone
+
+    from .models import Retour
+
+    r = get_object_or_404(Retour, pk=pk)
+    if r.statut == Retour.NOUVEAU:
+        r.statut, r.traite_le = Retour.TRAITE, timezone.now()
+    else:
+        r.statut, r.traite_le = Retour.NOUVEAU, None
+    r.save(update_fields=["statut", "traite_le"])
+    return redirect("retours")

@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
@@ -83,3 +84,21 @@ class FichierStocke(models.Model):
 
     def __str__(self):
         return self.nom
+
+
+class Retour(models.Model):
+    """Une idée ou un souci signalé par quelqu'un de l'équipe (bouton présent sur toutes les pages)."""
+
+    NOUVEAU, TRAITE = "Nouveau", "Traité"
+
+    cree_le = models.DateTimeField(auto_now_add=True)
+    par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    page = models.CharField("page", max_length=300, blank=True)
+    texte = TexteChiffre("idée ou souci")
+    statut = models.CharField(max_length=20, default=NOUVEAU, choices=[(NOUVEAU, NOUVEAU), (TRAITE, TRAITE)])
+    traite_le = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-cree_le"]
+        verbose_name = "idée ou souci"
+        verbose_name_plural = "idées et soucis"

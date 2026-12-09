@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block titre %}Idées et soucis{% endblock %}
+{% block fil %} › <strong>Idées et soucis</strong>{% endblock %}
+{% block contenu %}
+<h1>Idées et soucis</h1>
+<section class="carte pile">
+  <p style="margin:0">Tout ce que l'équipe a signalé avec le bouton « Une idée / un souci ». <strong>{{ nb_nouveaux }}</strong> à traiter.</p>
+  {% if nb_nouveaux %}
+  <p class="discret" style="margin:0">Pour me les transmettre : touche « Copier pour Claude », puis colle le texte dans notre conversation.</p>
+  <textarea id="pour-claude" rows="4" readonly class="discret">{{ pour_claude }}</textarea>
+  <div class="barre" style="margin:0"><button class="btn principal" type="button" id="copier-claude">Copier pour Claude</button><span id="copie-ok" class="discret" hidden>Copié !</span></div>
+  {% endif %}
+</section>
+<div class="tableau mt"><table>
+  <thead><tr><th>Date</th><th>Qui</th><th>Idée ou souci</th><th>Page</th><th>État</th></tr></thead>
+  <tbody>{% for r in retours %}
+    <tr><td>{{ r.cree_le|date:"d/m/Y" }}</td><td>{{ r.par.prenom|default:"—" }}</td>
+      <td style="white-space:pre-line">{{ r.texte }}</td>
+      <td>{% if r.page %}<a href="{{ r.page }}">ouvrir</a>{% endif %}</td>
+      <td><form method="post" action="{% url 'retour_traite' r.pk %}">{% csrf_token %}
+        <button class="btn petit" type="submit">{% if r.statut == "Traité" %}✓ Traité{% else %}Marquer traité{% endif %}</button></form></td></tr>
+  {% empty %}<tr><td colspan="5" class="vide">Rien pour l'instant.</td></tr>{% endfor %}</tbody>
+</table></div>
+<script>
+(function () {
+  var b = document.getElementById("copier-claude");
+  if (!b) return;
+  b.addEventListener("click", function () {
+    var t = document.getElementById("pour-claude");
+    function ok() { document.getElementById("copie-ok").hidden = false; }
+    if (navigator.clipboard) { navigator.clipboard.writeText(t.value).then(ok, function () { t.select(); document.execCommand("copy"); ok(); }); }
+    else { t.select(); document.execCommand("copy"); ok(); }
+  });
+})();
+</script>
+{% endblock %}
