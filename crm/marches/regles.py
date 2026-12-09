@@ -32,6 +32,8 @@ class Pastille:
     libelle: str
     phase: str
     faite: bool
+    lien: str = ""       # où se fait ce travail (« ?phase=…#ancre »)
+    regle: str = ""      # comment elle passe au vert
 
 
 # code, libellé, phase
@@ -46,9 +48,24 @@ PASTILLES = [
     ("depot", "Dépôt", "Déposer"),
 ]
 PHASES = ["Analyser", "Rédiger", "Déposer"]
+# Où se fait le travail de chaque pastille, et ce qui la met au vert (elles se cochent toutes seules).
+LIENS = {"dce": "?phase=Analyser#analyse", "fiche_client": "", "go": "?phase=Analyser#analyse",
+         "dc1_dc2": "?phase=Rédiger#dc", "memoire": "?phase=Rédiger#memoire", "devis": "?phase=Rédiger#rediger",
+         "conformite": "?phase=Déposer#checklist", "depot": "?phase=Déposer#preuve-depot"}
+REGLES = {
+    "dce": "Verte dès qu'une pièce est rangée dans « DCE reçu ».",
+    "fiche_client": "Verte quand le coffre du client a tous les documents obligatoires valables.",
+    "go": "Verte quand vous décidez « Go » (décision humaine).",
+    "dc1_dc2": "Verte quand les DC1 / DC2 sont remplis et qu'il ne reste rien à compléter.",
+    "memoire": "Verte quand toutes les parties du mémoire sont validées (ou un mémoire final est rangé).",
+    "devis": "Verte quand un devis, BPU, DPGF ou DQE est rangé dans « Pièces déposées ».",
+    "conformite": "Verte quand toutes les exigences de la check-list sont couvertes.",
+    "depot": "Verte quand la preuve de dépôt est rangée.",
+}
 
 
-def pastilles(statut: str, codes_faits: set[str], categories_pieces: set[str]) -> list[Pastille]:
+def pastilles(statut: str, codes_faits: set[str], categories_pieces: set[str],
+              auto: set[str] = frozenset()) -> list[Pastille]:
     """État de chaque pastille.
 
     - Statut Déposé, Gagné ou Perdu : tout est fait (le dossier est parti).
@@ -58,7 +75,7 @@ def pastilles(statut: str, codes_faits: set[str], categories_pieces: set[str]) -
     depose = statut in DEPOSE_OU_PLUS
     sortie = []
     for code, libelle, phase in PASTILLES:
-        faite = depose or code in codes_faits
+        faite = depose or code in codes_faits or code in auto
         if code == "dce":
             faite = faite or "DCE reçu" in categories_pieces
         elif code == "go":
@@ -67,13 +84,14 @@ def pastilles(statut: str, codes_faits: set[str], categories_pieces: set[str]) -
             faite = faite or "Preuves de dépôt" in categories_pieces
         elif code in ("dc1_dc2", "memoire", "devis", "conformite"):
             faite = faite or ("Pièces déposées" in categories_pieces and "Preuves de dépôt" in categories_pieces)
-        sortie.append(Pastille(code, libelle, phase, faite))
+        sortie.append(Pastille(code, libelle, phase, faite, LIENS.get(code, ""), REGLES.get(code, "")))
     return sortie
 
 
-def phase_courante(statut: str, codes_faits: set[str], categories_pieces: set[str]) -> str:
+def phase_courante(statut: str, codes_faits: set[str], categories_pieces: set[str],
+                   auto: set[str] = frozenset()) -> str:
     """La première phase qui a encore une pastille à faire (« Déposer » si tout est fait)."""
-    etat = pastilles(statut, codes_faits, categories_pieces)
+    etat = pastilles(statut, codes_faits, categories_pieces, auto)
     for phase in PHASES:
         if any(not p.faite for p in etat if p.phase == phase):
             return phase

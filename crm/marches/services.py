@@ -110,8 +110,6 @@ def basculer_etape(dossier: Dossier, code: str, par=None) -> bool:
         nouveau = regles.statut_apres_etape(dossier.statut, code.removeprefix("suivi:"))
         if nouveau != dossier.statut:
             changer_statut(dossier, nouveau, par)
-    if code == "conformite":
-        dossier.exigences.update(couverte=True)
     return True
 
 

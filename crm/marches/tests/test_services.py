@@ -124,3 +124,55 @@ class Reconnaissance(TestCase):
         with override_settings(MEDIA_ROOT=MEDIA):
             services.ranger_piece(d, "Pièces déposées", "Kbis.pdf", ContentFile(b"x"))
         self.assertEqual(DocumentCoffre.objects.count(), 0)
+
+
+class PastillesAutomatiques(TestCase):
+    def setUp(self):
+        self.d = Dossier.objects.create(nom="Gymnase", statut="Go")
+
+    def vertes(self):
+        return {p.code for p in self.d.pastilles() if p.faite}
+
+    def ranger(self, nom, categorie="Pièces déposées"):
+        from marches.models import Piece
+        Piece.objects.create(dossier=self.d, categorie=categorie, nom=nom)
+
+    def test_rien_ne_se_coche_sans_travail(self):
+        self.assertEqual(self.vertes(), {"go"})
+
+    def test_le_travail_fait_coche_les_pastilles(self):
+        from marches.models import Exigence, PartieMemoire
+        self.ranger("DC1_Client.docx")
+        self.ranger("DPGF lot 3.xlsx")
+        PartieMemoire.objects.create(dossier=self.d, titre="Moyens", statut=PartieMemoire.VALIDEE)
+        Exigence.objects.create(dossier=self.d, libelle="Kbis", couverte=True)
+        self.assertEqual(self.vertes(), {"go", "dc1_dc2", "devis", "memoire", "conformite"})
+
+    def test_memoire_et_conformite_incompletes(self):
+        from marches.models import Exigence, PartieMemoire
+        PartieMemoire.objects.create(dossier=self.d, titre="Moyens", statut=PartieMemoire.VALIDEE)
+        PartieMemoire.objects.create(dossier=self.d, titre="Planning")
+        Exigence.objects.create(dossier=self.d, libelle="Kbis", couverte=True)
+        Exigence.objects.create(dossier=self.d, libelle="Assurance")
+        self.assertNotIn("memoire", self.vertes())
+        self.assertNotIn("conformite", self.vertes())
+
+    def test_dc_laisse_incomplet_par_l_ia(self):
+        import json
+        from marches.models import Piece, Redaction
+        p = Piece.objects.create(dossier=self.d, categorie="Pièces déposées", nom="DC2_Client.docx")
+        Redaction.objects.create(dossier=self.d, rapport_dc=json.dumps(
+            {"dc2": {"piece": p.pk, "a_completer": ["CA"], "absent": []}}))
+        self.assertNotIn("dc1_dc2", self.vertes())
+        self.ranger("DC2_Client_complete.pdf")  # complété à la main puis rangé
+        self.assertIn("dc1_dc2", self.vertes())
+
+    def test_fiche_client_complete(self):
+        c = Client.objects.create(nom="BCR")
+        self.d.client = c
+        self.d.save()
+        self.assertNotIn("fiche_client", self.vertes())
+        for t in ("Extrait Kbis", "Attestation de vigilance URSSAF", "Attestation de régularité fiscale",
+                  "Attestation d'assurance RC professionnelle"):
+            DocumentCoffre.objects.create(client=c, type=t, date_fin=date.today() + timedelta(days=60))
+        self.assertIn("fiche_client", self.vertes())

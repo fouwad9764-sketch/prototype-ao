@@ -98,11 +98,41 @@ class Dossier(models.Model):
     def categories_pieces(self) -> set[str]:
         return {p.categorie for p in self.pieces.all()}
 
+    def faits_auto(self) -> set[str]:
+        """Les pastilles que le travail réellement fait dans l'appli suffit à mettre au vert."""
+        import unicodedata
+
+        def bas(t):
+            return unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower()
+
+        faits = set()
+        if self.client_id and not self.client.documents_manquants():
+            faits.add("fiche_client")
+        deposees = [p for p in self.pieces.all() if p.categorie == "Pièces déposées"]
+        noms = [bas(p.nom) for p in deposees]
+        dc = [p for p, n in zip(deposees, noms) if "dc1" in n or "dc2" in n]
+        if dc:
+            redac = Redaction.objects.filter(dossier=self).first()
+            rapport = redac.rapport_dc_data if redac else {}
+            restes = {x.get("piece") for x in rapport.values() if x.get("a_completer") or x.get("absent")}
+            # Un DC rangé à la main (pas celui que l'IA a laissé incomplet) compte comme fait.
+            if any(p.pk not in restes for p in dc):
+                faits.add("dc1_dc2")
+        parties = list(self.memoire.all())
+        if (parties and all(p.statut == PartieMemoire.VALIDEE for p in parties)) or any("memoire" in n for n in noms):
+            faits.add("memoire")
+        if any(m in n for n in noms for m in ("devis", "bpu", "dpgf", "dqe", "bordereau", "decomposition")):
+            faits.add("devis")
+        exigences = list(self.exigences.all())
+        if exigences and all(e.couverte for e in exigences):
+            faits.add("conformite")
+        return faits
+
     def pastilles(self):
-        return regles.pastilles(self.statut, self.codes_faits(), self.categories_pieces())
+        return regles.pastilles(self.statut, self.codes_faits(), self.categories_pieces(), self.faits_auto())
 
     def phase(self) -> str:
-        return regles.phase_courante(self.statut, self.codes_faits(), self.categories_pieces())
+        return regles.phase_courante(self.statut, self.codes_faits(), self.categories_pieces(), self.faits_auto())
 
     def etapes_suivi(self):
         return regles.etapes_suivi(self.statut, self.codes_faits(), self.categories_pieces())

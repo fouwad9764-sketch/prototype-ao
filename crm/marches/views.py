@@ -155,7 +155,7 @@ def dossier(request, pk):
     pieces = list(d.pieces.all())
     return render(request, "marches/dossier.html", {**contexte_analyse(request, d), **contexte_redaction(d),
         **(contexte_depot(d) if phase == "Déposer" else {}),
-        "d": d, "pastilles": pastilles, "phase": phase, "phases": regles.PHASES,
+        "d": d, "pastilles": pastilles, "codes_faits": d.codes_faits(), "phase": phase, "phases": regles.PHASES,
         "phase_courante": d.phase(), "pastilles_phase": [p for p in pastilles if p.phase == phase],
         "phases_faites": {ph for ph in regles.PHASES if all(p.faite for p in pastilles if p.phase == ph)},
         "exigences": d.exigences.all(), "pieces": pieces,

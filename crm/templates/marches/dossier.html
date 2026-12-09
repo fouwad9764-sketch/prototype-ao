@@ -26,12 +26,19 @@
 
 <div class="pastilles">
 {% for p in pastilles %}
-  <form method="post" action="{% url 'marches:dossier_etape' d.pk p.code %}" onsubmit="return confirm('{% if p.faite %}Décocher « {{ p.libelle }} » : cette étape n\'est pas faite ?{% else %}Cocher « {{ p.libelle }} » : cette étape est faite ?{% if p.code == 'conformite' %} Toutes les exigences de la checklist seront marquées couvertes.{% endif %}{% endif %}')">{% csrf_token %}
-    <input type="hidden" name="suite" value="{{ request.get_full_path }}">
-    <button class="pastille {% if p.faite %}faite{% endif %}" type="submit" {% if p.code == 'go' or p.code == 'dce' or not d.a_travailler %}disabled title="Se met à jour tout seul"{% else %}title="Toucher pour cocher ou décocher"{% endif %}>{% if p.faite %}✓{% else %}○{% endif %} {{ p.libelle }}</button>
-  </form>
+  <a class="pastille {% if p.faite %}faite{% endif %}" href="{% if p.code == 'fiche_client' %}{% if d.client %}{% url 'clients:fiche' d.client.pk %}#coffre{% else %}{% url 'marches:dossier_modifier' d.pk %}{% endif %}{% else %}{{ p.lien }}{% endif %}" title="{{ p.regle }}">{% if p.faite %}✓{% else %}○{% endif %} {{ p.libelle }}</a>
 {% endfor %}
 </div>
+<details class="discret" style="margin:-6px 0 14px"><summary>Comment les pastilles se cochent</summary>
+  <p>Elles se mettent au vert toutes seules, d'après le travail fait dans l'appli. Toucher une pastille t'emmène là où ce travail se fait.</p>
+  <ul>{% for p in pastilles %}<li><strong>{{ p.libelle }}</strong> : {{ p.regle }}</li>{% endfor %}</ul>
+  {% if d.a_travailler %}<p>Fait en dehors de l'appli ? Tu peux le noter à la main :</p>
+  <div class="barre">{% for p in pastilles %}{% if p.code == 'dc1_dc2' or p.code == 'memoire' or p.code == 'devis' %}
+    <form method="post" action="{% url 'marches:dossier_etape' d.pk p.code %}" onsubmit="return confirm('{% if p.code in codes_faits %}Retirer la mention « {{ p.libelle }} fait à la main » ?{% else %}Noter « {{ p.libelle }} » comme fait en dehors de l\'appli ?{% endif %}')">{% csrf_token %}
+      <input type="hidden" name="suite" value="{{ request.get_full_path }}">
+      <button class="btn petit" type="submit">{% if p.code in codes_faits %}✓ {{ p.libelle }} fait à la main · retirer{% else %}{{ p.libelle }} fait à la main{% endif %}</button>
+    </form>{% endif %}{% endfor %}</div>{% endif %}
+</details>
 
 <div class="col-large">
   <section class="carte pile">
@@ -60,11 +67,11 @@
     {% if exigences %}
       <p class="discret">Créée au passage en « Go »{% if exigences_rc %} à partir des exigences du RC lues par l'IA{% endif %}. [À VALIDER] : relis-la avec le règlement de consultation.</p>
       {% if exigences_rc and d.a_travailler %}<form method="post" action="{% url 'marches:analyse_checklist' d.pk %}">{% csrf_token %}<button class="btn petit" type="submit">Reprendre les exigences du RC lues par l'IA</button></form>{% endif %}
-      <div class="pile" style="gap:6px">{% for e in exigences %}{% include "marches/_exigence.html" %}{% endfor %}</div>
+      <div class="pile" style="gap:6px" id="checklist">{% for e in exigences %}{% include "marches/_exigence.html" %}{% endfor %}</div>
     {% else %}
       <p class="discret">Elle se crée toute seule quand le dossier passe en « Go ».</p>
     {% endif %}
-    <h3 style="font-size:16px;margin:12px 0 4px">Dépôt</h3>
+    <h3 style="font-size:16px;margin:12px 0 4px" id="preuve-depot">Dépôt</h3>
     <p>Range l'accusé de réception de la plateforme, puis indique la date de dépôt.</p>
     {% include "marches/_ajout_piece.html" with categorie="Preuves de dépôt" %}
     <form method="post" action="{% url 'marches:dossier_statut' d.pk %}" class="barre mt">{% csrf_token %}
