@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block titre %}Garder des parties du mémoire{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'bibliotheque:liste' %}">Bibliothèque</a> › <strong>Garder des parties du mémoire</strong>{% endblock %}
+{% block contenu %}
+<div class="carte pile" style="max-width:900px">
+  <h1 style="margin:0">Dossier déposé : garder des parties du mémoire ?</h1>
+  <p class="encadre" style="margin:0">« {{ d.nom }} » est déposé. Coche 1 à {{ max }} parties qui resserviront sur d'autres marchés : elles deviennent des réponses types dans la Bibliothèque{% if d.client %}, reliées à {{ d.client.nom }}{% endif %} et à ce dossier. Rien n'est gardé sans ton choix.</p>
+  {% if erreur %}<div class="erreur">{{ erreur }}</div>{% endif %}
+  <form method="post" class="pile">{% csrf_token %}
+    <div class="champ" style="max-width:320px">
+      <label for="secteur">Secteur</label>
+      <select id="secteur" name="secteur">{% for s in secteurs %}<option value="{{ s }}" {% if s == secteur %}selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+    </div>
+    {% for l in lignes %}
+    <div class="garder-ligne{% if l.deja %} deja{% endif %}">
+      <label class="garder-case">
+        <input type="checkbox" name="garder-{{ l.p.pk }}" value="1" {% if l.deja %}disabled checked{% elif l.coche %}checked{% endif %}>
+        <span class="sr-only">Garder « {{ l.p.titre }} »</span>
+      </label>
+      <div class="pile" style="gap:6px;flex:1;min-width:0">
+        {% if l.deja %}<strong>{{ l.p.titre }}</strong><span class="discret">Déjà dans la Bibliothèque.</span>
+        {% else %}
+        <label class="sr-only" for="titre-{{ l.p.pk }}">Titre de la réponse type</label>
+        <input type="text" id="titre-{{ l.p.pk }}" name="titre-{{ l.p.pk }}" value="{{ l.p.titre }}" style="font-weight:600">
+        <div class="barre" style="margin:0;gap:8px">
+          <label for="rubrique-{{ l.p.pk }}" class="discret" style="margin:0">Rubrique</label>
+          <select id="rubrique-{{ l.p.pk }}" name="rubrique-{{ l.p.pk }}" style="width:auto">{% for r in rubriques %}<option value="{{ r }}" {% if r == l.rubrique %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+          {% if l.p.points %}<span class="discret">{{ l.p.points }} points{% if l.p.critere %} · {{ l.p.critere|truncatechars:60 }}{% endif %}</span>{% endif %}
+        </div>
+        <details><summary class="discret">Voir le texte</summary><div class="biblio-texte" style="font-size:14px">{{ l.p.texte }}</div></details>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <div class="barre"><button class="btn principal" type="submit">Garder les parties cochées</button>
+      <a class="btn" href="{{ suite }}">Ne rien garder</a></div>
+  </form>
+</div>
+{% endblock %}

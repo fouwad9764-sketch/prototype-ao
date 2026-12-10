@@ -356,3 +356,7 @@ details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; f
 .biblio-details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; min-height: 36px; display: flex; align-items: center; }
 .biblio-details[open] { padding-bottom: 6px; }
 @media (max-width: 600px) { .biblio-suggestion { flex-direction: column; align-items: stretch; } }
+.garder-ligne { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--bord); border-radius: 12px; }
+.garder-ligne.deja { opacity: .7; }
+.garder-case { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: 0; }
+.garder-case input { width: 22px; height: 22px; }

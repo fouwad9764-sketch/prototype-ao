@@ -11,14 +11,14 @@ def _noter(fiche, action, par, detail=""):
 
 
 @transaction.atomic
-def enregistrer(fiche, par=None, champs: list[str] | None = None):
+def enregistrer(fiche, par=None, champs: list[str] | None = None, detail: str = ""):
     """Crée ou met à jour une fiche, et le note au journal (avec les champs changés, si on les connaît)."""
     nouvelle = fiche.pk is None
     if nouvelle and hasattr(fiche, "cree_par_id") and not fiche.cree_par_id and getattr(par, "is_authenticated", False):
         fiche.cree_par = par
     fiche.save()
     if nouvelle:
-        _noter(fiche, Modification.CREATION, par)
+        _noter(fiche, Modification.CREATION, par, detail)
     else:
         _noter(fiche, Modification.MODIFICATION, par, ("Modifié : " + ", ".join(champs)) if champs else "")
     return fiche

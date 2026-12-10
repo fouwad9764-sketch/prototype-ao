@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
+from bibliotheque.declencheurs import suite_apres_statut
 from clients.models import Client
 
 from datetime import timedelta
@@ -362,9 +363,12 @@ def dossier_statut(request, pk):
     d = get_object_or_404(Dossier, pk=pk)
     form = StatutForm(request.POST)
     if form.is_valid():
+        ancien = d.statut
         services.changer_statut(d, form.cleaned_data["statut"], request.user,
                                 date_depot=form.cleaned_data["date_depot"])
         messages.success(request, f"Statut : {d.statut}.")
+        if suite := suite_apres_statut(d, ancien):  # Bibliothèque : garder le mémoire, noter la leçon
+            return redirect(suite)
         if not d.a_travailler:
             return redirect("marches:suivi_dossier", pk=d.pk)
     return redirect(d)
@@ -373,7 +377,10 @@ def dossier_statut(request, pk):
 @require_POST
 def dossier_etape(request, pk, code):
     d = get_object_or_404(Dossier, pk=pk)
+    ancien = d.statut
     services.basculer_etape(d, code, request.user)
+    if bibliotheque_suite := suite_apres_statut(d, ancien):
+        return redirect(bibliotheque_suite)
     suite = request.POST.get("suite", "")
     if suite and url_has_allowed_host_and_scheme(suite, allowed_hosts={request.get_host()}):
         return redirect(suite)

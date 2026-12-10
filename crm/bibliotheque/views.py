@@ -10,7 +10,7 @@ from marches.models import Dossier
 
 from . import sens, services
 from .forms import AcheteurForm, ReponseTypeForm, RetourForm
-from .models import SECTEURS, Acheteur, Modification, ReponseType, RetourExperience
+from .models import SECTEURS, Acheteur, Modification, ReponseType, RetourExperience, normaliser
 
 SORTES = {
     "reponse": {"modele": ReponseType, "form": ReponseTypeForm, "nom": "réponse type", "onglet": "reponses"},
@@ -93,9 +93,15 @@ def nouvelle(request, sorte):
         form.save_m2m()
         messages.success(request, f"{s['nom'].capitalize()} enregistrée.")
         return redirect("bibliotheque:fiche", sorte=sorte, pk=fiche.pk)
-    return render(request, "bibliotheque/formulaire.html", {
-        "form": form, "titre": f"Nouvelle {s['nom']}", "espace": "bibliotheque",
-        "retour": reverse("bibliotheque:liste") + f"?onglet={s['onglet']}"})
+    ctx = {"form": form, "titre": f"Nouvelle {s['nom']}", "espace": "bibliotheque",
+           "retour": reverse("bibliotheque:liste") + f"?onglet={s['onglet']}"}
+    if sorte == "retour" and request.GET.get("apres") and initial.get("dossier"):
+        d = initial["dossier"]
+        ctx["intro"] = (f"Le dossier « {d.nom} » vient de passer en « {d.statut} ». Note la leçon tant qu'elle "
+                        "est fraîche : elle ressortira sur les prochains marchés proches et chez le même acheteur.")
+        ctx["retour"] = reverse("marches:suivi_dossier", args=[d.pk])
+        ctx["annuler"] = "Plus tard"
+    return render(request, "bibliotheque/formulaire.html", ctx)
 
 
 def modifier(request, sorte, pk):
@@ -170,3 +176,41 @@ def suggestions_avis(request, pk):
     a = get_object_or_404(Avis.objects.select_related("fiche_acheteur"), pk=pk)
     ctx = suggestions.calculer(suggestions.texte_avis(a), fiche_acheteur=a.fiche_acheteur, nom_acheteur=a.acheteur)
     return render(request, "bibliotheque/_suggestions.html", ctx)
+
+
+def garder(request, pk):
+    """Après « Déposé » : choisir 1 à 3 parties du mémoire à garder comme réponses types."""
+    from . import declencheurs as dec
+
+    d = get_object_or_404(Dossier.objects.select_related("client"), pk=pk)
+    deja = dec.deja_gardees(d)
+    lignes = [{"p": p, "rubrique": dec.rubrique_probable(p), "deja": normaliser(p.texte) in deja,
+               "coche": bool(request.POST.get(f"garder-{p.pk}"))} for p in dec.parties_a_garder(d)]
+    secteur = dec.secteur_probable(d)
+    suite = reverse("marches:suivi_dossier", args=[d.pk])
+    erreur = ""
+    if request.method == "POST":
+        choisies = [l for l in lignes if request.POST.get(f"garder-{l['p'].pk}") and not l["deja"]]
+        secteur = request.POST.get("secteur") if request.POST.get("secteur") in SECTEURS else secteur
+        if len(choisies) > dec.MAX_A_GARDER:
+            erreur = f"Choisis {dec.MAX_A_GARDER} parties au plus : les meilleures, celles qui resserviront."
+        else:
+            for l in choisies:
+                p = l["p"]
+                rubrique = request.POST.get(f"rubrique-{p.pk}")
+                titre = (request.POST.get(f"titre-{p.pk}") or p.titre).strip()[:300]
+                rt = services.enregistrer(ReponseType(
+                    titre=titre, texte=p.texte, secteur=secteur,
+                    rubrique=rubrique if rubrique in ReponseType.RUBRIQUES else l["rubrique"]),
+                    par=request.user, detail=f"Depuis le mémoire du dossier « {d.nom} »")
+                rt.dossiers.add(d)
+                if d.client_id:
+                    rt.clients.add(d.client)
+            if choisies:
+                n = len(choisies)
+                messages.success(request, "1 réponse type ajoutée à la Bibliothèque." if n == 1
+                                 else f"{n} réponses types ajoutées à la Bibliothèque.")
+            return redirect(suite)
+    return render(request, "bibliotheque/garder.html", {
+        "d": d, "lignes": lignes, "secteur": secteur, "secteurs": SECTEURS, "rubriques": ReponseType.RUBRIQUES,
+        "max": dec.MAX_A_GARDER, "suite": suite, "erreur": erreur, "espace": "bibliotheque"})

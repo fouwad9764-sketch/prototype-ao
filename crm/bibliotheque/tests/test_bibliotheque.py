@@ -340,3 +340,82 @@ class Suggestions(TestCase):
         RetourExperience.objects.all().delete()
         r = self.client.get(f"/bibliotheque/suggestions/avis/{self.avis.pk}/")
         self.assertContains(r, "encore vide")
+
+
+class RemplissageSelonLeStatut(TestCase):
+    def setUp(self):
+        from marches.models import PartieMemoire
+        self.client.force_login(membre("fouwad"))
+        self.cli = Client.objects.create(nom="Elec Mayotte", secteur="Électricité")
+        self.d = Dossier.objects.create(nom="Éclairage du stade", client=self.cli, acheteur="EDM",
+                                        statut="En préparation")
+        self.parties = [PartieMemoire.objects.create(dossier=self.d, ordre=i, titre=t, texte=x)
+                        for i, (t, x) in enumerate([("Moyens humains affectés", "Un chef de chantier, deux électriciens."),
+                                                    ("Planning d'exécution", "Trois semaines, travaux de nuit."),
+                                                    ("Méthodologie", "Par zones."),
+                                                    ("Gestion des déchets", "Tri sur place."),
+                                                    ("Partie vide", "")])]
+
+    def statut(self, s):
+        return self.client.post(f"/marches-publics/dossiers/{self.d.pk}/statut/", {"statut": s, "date_depot": "2026-12-10"})
+
+    def test_depose_propose_de_garder_le_memoire(self):
+        r = self.statut("Déposé")
+        self.assertRedirects(r, f"/bibliotheque/garder/{self.d.pk}/")
+        page = self.client.get(r["Location"])
+        self.assertContains(page, "Planning d&#x27;exécution")
+        self.assertNotContains(page, "Partie vide")
+        self.assertContains(page, '<option value="Moyens humains" selected>')
+        self.assertContains(page, '<option value="Électricité" selected>')
+
+    def test_garder_cree_les_reponses_types_reliees(self):
+        p1, p2 = self.parties[0], self.parties[1]
+        r = self.client.post(f"/bibliotheque/garder/{self.d.pk}/", {
+            "secteur": "Électricité", f"garder-{p1.pk}": "1", f"titre-{p1.pk}": "Équipe type éclairage",
+            f"rubrique-{p1.pk}": "Moyens humains", f"garder-{p2.pk}": "1", f"titre-{p2.pk}": p2.titre,
+            f"rubrique-{p2.pk}": "Planning"})
+        self.assertRedirects(r, f"/marches-publics/suivi/{self.d.pk}/", fetch_redirect_response=False)
+        rt = ReponseType.objects.get(titre="Équipe type éclairage")
+        self.assertEqual((rt.texte, rt.rubrique, rt.secteur), ("Un chef de chantier, deux électriciens.",
+                                                              "Moyens humains", "Électricité"))
+        self.assertEqual((list(rt.clients.all()), list(rt.dossiers.all())), ([self.cli], [self.d]))
+        self.assertIn("Depuis le mémoire", Modification.de(rt).first().detail)
+        # déjà gardée : plus proposée une seconde fois (même renommée)
+        self.assertContains(self.client.get(f"/bibliotheque/garder/{self.d.pk}/"), "Déjà dans la Bibliothèque", count=2)
+
+    def test_pas_plus_de_trois(self):
+        donnees = {"secteur": "Électricité"}
+        for p in self.parties[:4]:
+            donnees[f"garder-{p.pk}"] = "1"
+        r = self.client.post(f"/bibliotheque/garder/{self.d.pk}/", donnees)
+        self.assertContains(r, "3 parties au plus")
+        self.assertFalse(ReponseType.objects.exists())
+
+    def test_ne_rien_garder(self):
+        self.client.post(f"/bibliotheque/garder/{self.d.pk}/", {"secteur": "Autre"})
+        self.assertFalse(ReponseType.objects.exists())
+
+    def test_depose_sans_memoire_dans_l_appli(self):
+        self.d.memoire.all().delete()
+        r = self.statut("Déposé")
+        self.assertEqual(r["Location"], f"/marches-publics/suivi/{self.d.pk}/")
+
+    def test_perdu_ouvre_le_retour_d_experience(self):
+        self.d.statut = "Déposé"
+        self.d.save()
+        r = self.statut("Perdu")
+        self.assertRedirects(r, f"/bibliotheque/retour/nouvelle/?dossier={self.d.pk}&apres=1")
+        page = self.client.get(r["Location"])
+        self.assertContains(page, "vient de passer en « Perdu »")
+        self.assertContains(page, "Plus tard")
+        self.assertContains(page, '<option value="Perdu" selected>')
+
+    def test_no_go_aussi_mais_pas_deux_fois(self):
+        self.assertIn("/bibliotheque/retour/nouvelle/", self.statut("No-go")["Location"])
+        RetourExperience.objects.create(dossier=self.d, resultat="No-go")
+        self.statut("En analyse")
+        self.assertNotIn("/bibliotheque/", self.statut("No-go")["Location"])
+
+    def test_depose_par_le_suivi(self):
+        r = self.client.post(f"/marches-publics/dossiers/{self.d.pk}/etape/suivi:depose/")
+        self.assertEqual(r["Location"], f"/bibliotheque/garder/{self.d.pk}/")
