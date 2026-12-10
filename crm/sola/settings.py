@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "courrier",
     "rh",
     "facturation",
+    "bibliotheque",
 ]
 
 MIDDLEWARE = [

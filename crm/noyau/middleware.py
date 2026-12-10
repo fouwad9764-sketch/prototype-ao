@@ -13,6 +13,7 @@ POLE_PAR_CHEMIN = {
     "/fichiers/": "marches-publics",
     "/rh/": "rh",
     "/facturation/": "facturation",
+    "/bibliotheque/": "marches-publics",
 }
 LIBRES_PENDANT_CHANGEMENT = ("/mot-de-passe-provisoire/", "/deconnexion/", "/static/", "/sante/")
 

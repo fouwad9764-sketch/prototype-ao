@@ -7,6 +7,15 @@ from noyau.chiffrement import TexteChiffre
 from . import regles
 
 
+def rattacher_fiche_acheteur(objet):
+    """Relie un avis ou un dossier à la fiche acheteur du même nom (accents et majuscules ignorés).
+
+    Une fiche déjà choisie n'est jamais remplacée."""
+    if objet.acheteur and not objet.fiche_acheteur_id:
+        from bibliotheque.models import Acheteur
+        objet.fiche_acheteur = Acheteur.trouver(objet.acheteur)
+
+
 class Avis(models.Model):
     """Un avis de marché repéré par la veille (BOAMP, TED, journal FMM ou saisi à la main)."""
 
@@ -28,6 +37,8 @@ class Avis(models.Model):
     type_marche = models.CharField("type de marché", max_length=12, blank=True,
                                    choices=[(t, t) for t in regles.TYPES_MARCHE])
     type_a_verifier = models.BooleanField(default=False, help_text="Type deviné (pas donné par la source).")
+    fiche_acheteur = models.ForeignKey("bibliotheque.Acheteur", on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name="avis", verbose_name="fiche acheteur")
     clients_rapproches = models.ManyToManyField("clients.Client", blank=True, related_name="avis_rapproches")
     cle_doublon = models.CharField(max_length=80, blank=True, db_index=True, editable=False)
 
@@ -42,6 +53,7 @@ class Avis(models.Model):
 
     def save(self, *args, **kwargs):
         self.cle_doublon = regles.cle_doublon(self.titre, self.date_limite)[:80]
+        rattacher_fiche_acheteur(self)
         super().save(*args, **kwargs)
 
     def rapprocher(self):
@@ -62,6 +74,8 @@ class Dossier(models.Model):
                                related_name="dossiers")
     avis = models.ForeignKey(Avis, on_delete=models.SET_NULL, null=True, blank=True, related_name="dossiers")
     acheteur = models.CharField(max_length=300, blank=True)
+    fiche_acheteur = models.ForeignKey("bibliotheque.Acheteur", on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name="dossiers", verbose_name="fiche acheteur")
     reference = models.CharField("référence du marché", max_length=120, blank=True)
     plateforme = models.CharField("plateforme de dépôt", max_length=200, blank=True)
     montant = models.DecimalField("montant (€)", max_digits=14, decimal_places=0, null=True, blank=True)
@@ -83,6 +97,10 @@ class Dossier(models.Model):
 
     def __str__(self):
         return self.nom
+
+    def save(self, *args, **kwargs):
+        rattacher_fiche_acheteur(self)
+        super().save(*args, **kwargs)
 
     def get_absolute_url(self):
         return reverse("marches:dossier", args=[self.pk])
