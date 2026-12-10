@@ -6,6 +6,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
+from bibliotheque.models import RetourExperience
 from marches import regles
 
 from .forms import ClientForm, DocumentForm
@@ -36,6 +37,8 @@ def fiche(request, pk):
         "alertes": c.alertes_documents(), "statut_coffre": c.statut_coffre(),
         "nb_obligatoires": len(OBLIGATOIRES),
         "form_doc": DocumentForm(),
+        "reponses_types": list(c.reponses_types.all()),
+        "retours": list(RetourExperience.objects.filter(dossier__client=c).select_related("dossier")),
     })
 
 

@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}Retour · {{ objet.dossier_nom }}{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'bibliotheque:liste' %}?onglet=retours">Bibliothèque</a> › <strong>Retour d'expérience</strong>{% endblock %}
+{% block contenu %}
+<div class="col-large">
+  <section class="carte pile">
+    <div class="barre" style="margin:0;gap:6px"><span class="etiquette {{ objet.resultat|classe }}">{{ objet.resultat }}</span>{% if objet.raison %}<span class="etiquette">{{ objet.raison }}</span>{% endif %}</div>
+    <h1 style="margin:0">{{ objet.dossier_nom }}</h1>
+    <div class="discret">{% if objet.dossier %}<a href="{{ objet.dossier.get_absolute_url }}">Ouvrir le dossier</a>{% else %}Dossier supprimé depuis.{% endif %}
+      {% if objet.client %} · Client : <a href="{{ objet.client.get_absolute_url }}">{{ objet.client }}</a>{% endif %}
+      {% if objet.acheteur %} · Acheteur : <a href="{% url 'bibliotheque:fiche' 'acheteur' objet.acheteur.pk %}">{{ objet.acheteur }}</a>{% elif objet.dossier.acheteur %} · Acheteur : {{ objet.dossier.acheteur }}{% endif %}</div>
+    <div class="grille-3">
+      <div class="tuile"><div class="libelle">Raison principale</div><div>{{ objet.raison|default:"—" }}{% if objet.raison_precision %} : {{ objet.raison_precision }}{% endif %}</div></div>
+      <div class="tuile"><div class="libelle">Note obtenue</div><div class="valeur">{{ objet.note|default:"—" }}</div></div>
+      <div class="tuile"><div class="libelle">Rang</div><div class="valeur">{{ objet.rang|default:"—" }}</div></div>
+    </div>
+    <div class="biblio-sous-titre">Leçon à retenir</div>
+    {% if objet.lecon %}<div class="biblio-texte biblio-lecon">{{ objet.lecon }}</div>{% else %}<span class="discret">Pas encore écrite.</span>{% endif %}
+    <div class="separe">{% include "bibliotheque/_boutons.html" %}</div>
+  </section>
+  <aside>{% include "bibliotheque/_historique.html" %}</aside>
+</div>
+{% endblock %}

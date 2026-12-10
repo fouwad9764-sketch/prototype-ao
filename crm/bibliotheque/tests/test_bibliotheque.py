@@ -142,3 +142,88 @@ class Acces(TestCase):
     def test_reserve_au_pole_marches_publics(self):
         from noyau.middleware import POLE_PAR_CHEMIN
         self.assertEqual(POLE_PAR_CHEMIN["/bibliotheque/"], "marches-publics")
+
+
+class Ecrans(TestCase):
+    def setUp(self):
+        self.u = membre("fouwad")
+        self.client.force_login(self.u)
+        self.cli = Client.objects.create(nom="Elec Mayotte")
+        self.ach = Acheteur.objects.create(nom="EDM", type="Entreprise publique")
+        self.dossier = Dossier.objects.create(nom="Éclairage public", client=self.cli, acheteur="EDM", statut="Perdu")
+
+    def test_liste_vide_puis_creer_une_reponse_type(self):
+        r = self.client.get("/bibliotheque/")
+        self.assertContains(r, "Pas encore de réponse type")
+        r = self.client.post("/bibliotheque/reponse/nouvelle/", {
+            "titre": "Méthodologie chantier électrique en site occupé", "rubrique": "Méthodologie",
+            "secteur": "Électricité", "texte": "On travaille par zones.", "clients": [self.cli.pk],
+            "dossiers": [self.dossier.pk]})
+        rt = ReponseType.objects.get()
+        self.assertRedirects(r, f"/bibliotheque/reponse/{rt.pk}/")
+        self.assertEqual(list(rt.clients.all()), [self.cli])
+        page = self.client.get(f"/bibliotheque/reponse/{rt.pk}/")
+        self.assertContains(page, "On travaille par zones.")
+        self.assertContains(page, "Éclairage public")
+        self.assertContains(page, "création")
+        self.assertContains(self.client.get(self.cli.get_absolute_url()), "Méthodologie chantier électrique")
+
+    def test_modifier_note_les_champs_changes(self):
+        rt = services.enregistrer(ReponseType(titre="Planning", texte="x", rubrique="Planning", secteur="BTP"))
+        self.client.post(f"/bibliotheque/reponse/{rt.pk}/modifier/", {
+            "titre": "Planning par phases", "texte": "x", "rubrique": "Planning", "secteur": "BTP"})
+        self.assertEqual(Modification.de(rt).first().detail, "Modifié : titre")
+        self.assertContains(self.client.get(f"/bibliotheque/reponse/{rt.pk}/"), "modifié : titre")
+
+    def test_recherche_par_mots_cles_et_filtres(self):
+        ReponseType.objects.create(titre="Chantier électrique en site occupé", texte="Coupures planifiées",
+                                   rubrique="Méthodologie", secteur="Électricité")
+        ReponseType.objects.create(titre="Équipe de nettoyage", texte="Deux agents", rubrique="Moyens humains",
+                                   secteur="Services")
+        r = self.client.get("/bibliotheque/?q=electricite+SITE")
+        self.assertContains(r, "Chantier électrique")
+        self.assertNotContains(r, "Équipe de nettoyage")
+        r = self.client.get("/bibliotheque/?q=coupures")  # cherche aussi dans le texte (chiffré en base)
+        self.assertContains(r, "Chantier électrique")
+        r = self.client.get("/bibliotheque/?secteur=Services")
+        self.assertContains(r, "Équipe de nettoyage")
+        self.assertNotContains(r, "Chantier électrique")
+
+    def test_copier_compte_les_utilisations(self):
+        rt = ReponseType.objects.create(titre="T", texte="x", rubrique="Autre", secteur="Autre")
+        r = self.client.post(f"/bibliotheque/reponse/{rt.pk}/copiee/")
+        self.assertContains(r, "Copiée 1 fois")
+
+    def test_fiche_acheteur_et_doublon_refuse(self):
+        page = self.client.get(f"/bibliotheque/acheteur/{self.ach.pk}/")
+        self.assertContains(page, "Éclairage public")
+        r = self.client.post("/bibliotheque/acheteur/nouvelle/", {"nom": "edm"})
+        self.assertContains(r, "Une fiche existe déjà")
+        r = self.client.post("/bibliotheque/acheteur/nouvelle/", {"nom": "Rectorat", "ponderation_prix": 40,
+                                                                  "ponderation_technique": 50})
+        self.assertContains(r, "doivent faire 100")
+        self.assertContains(self.client.get(self.dossier.get_absolute_url()), f"/bibliotheque/acheteur/{self.ach.pk}/")
+
+    def test_retour_depuis_le_dossier(self):
+        page = self.client.get(self.dossier.get_absolute_url())
+        self.assertContains(page, f"/bibliotheque/retour/nouvelle/?dossier={self.dossier.pk}")
+        r = self.client.get(f"/bibliotheque/retour/nouvelle/?dossier={self.dossier.pk}")
+        self.assertContains(r, '<option value="Perdu" selected>')
+        self.client.post("/bibliotheque/retour/nouvelle/", {"dossier": self.dossier.pk, "resultat": "Perdu",
+                                                            "raison": "Prix", "lecon": "Trop cher."})
+        retour = RetourExperience.objects.get()
+        self.assertContains(self.client.get(f"/bibliotheque/acheteur/{self.ach.pk}/"), "Trop cher.")
+        # le dossier n'est plus proposé pour un second retour
+        self.assertNotContains(self.client.get("/bibliotheque/retour/nouvelle/"), "Éclairage public")
+        self.assertContains(self.client.get(f"/bibliotheque/retour/{retour.pk}/modifier/"), "Éclairage public")
+
+    def test_supprimer_garde_la_trace(self):
+        self.client.post(f"/bibliotheque/acheteur/{self.ach.pk}/supprimer/")
+        self.assertFalse(Acheteur.objects.exists())
+        self.assertTrue(Modification.objects.filter(action="Suppression", libelle="EDM").exists())
+        self.dossier.refresh_from_db()
+        self.assertIsNone(self.dossier.fiche_acheteur)
+
+    def test_reserve_au_pole_marches(self):
+        self.client.force_login(membre("zaina", poles=("facturation",)))
+        self.assertEqual(self.client.get("/bibliotheque/").status_code, 403)

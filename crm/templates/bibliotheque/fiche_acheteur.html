@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}{{ objet.nom }}{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'bibliotheque:liste' %}?onglet=acheteurs">Bibliothèque</a> › <strong>Fiche acheteur</strong>{% endblock %}
+{% block contenu %}
+<div class="barre">
+  <div>{% if objet.type %}<span class="etiquette accent">{{ objet.type }}</span>{% else %}<span class="etiquette alerte">Type à compléter</span>{% endif %}
+    <h1 style="margin-top:6px">{{ objet.nom }}</h1></div>
+  <div class="pousse">{% with avertissement="Ses dossiers et avis restent, ils ne seront plus reliés à une fiche." %}{% include "bibliotheque/_boutons.html" %}{% endwith %}</div>
+</div>
+<div class="col-large">
+  <div class="pile" style="gap:16px">
+    <section class="carte pile">
+      <div class="biblio-sous-titre">Pondération habituelle</div>
+      {% if objet.ponderation_prix is not None or objet.ponderation_technique is not None %}
+      <div class="biblio-ponderation">
+        {% if objet.ponderation_prix %}<div class="prix" style="width:{{ objet.ponderation_prix }}%">Prix {{ objet.ponderation_prix }} %</div>{% endif %}
+        {% if objet.ponderation_technique %}<div class="technique" style="width:{{ objet.ponderation_technique }}%">Technique {{ objet.ponderation_technique }} %</div>{% endif %}
+      </div>
+      {% else %}<span class="discret">Inconnue pour l'instant.</span>{% endif %}
+      <div class="grille-2" style="gap:10px">
+        <div><div class="discret">Plateforme de dépôt</div>{% if objet.plateforme|slice:":4" == "http" %}<a href="{{ objet.plateforme }}" target="_blank" rel="noopener">{{ objet.plateforme|truncatechars:40 }} ↗</a>{% else %}{{ objet.plateforme|default:"—" }}{% endif %}</div>
+        <div><div class="discret">Dossiers chez lui</div>{{ dossiers|length }}{% if dossiers %} · {{ gagnes }} gagné{{ gagnes|pluralize }}{% endif %}</div>
+      </div>
+    </section>
+    <section class="carte pile">
+      <div class="biblio-sous-titre">Pièces souvent exigées</div>
+      {% if pieces %}<ul style="margin:0;padding-left:20px">{% for p in pieces %}<li>{{ p }}</li>{% endfor %}</ul>{% else %}<span class="discret">Rien de noté.</span>{% endif %}
+      <div class="biblio-sous-titre">Notes</div>
+      {% if objet.notes %}<div class="biblio-texte">{{ objet.notes }}</div>{% else %}<span class="discret">Exigences, pièges habituels… rien de noté.</span>{% endif %}
+    </section>
+  </div>
+  <aside class="pile" style="gap:16px">
+    <section class="carte pile">
+      <h2 style="margin:0">Historique du pôle</h2>
+      {% for d in dossiers %}<div class="barre" style="margin:0;justify-content:space-between;flex-wrap:nowrap"><a href="{{ d.get_absolute_url }}">{{ d.nom }}{% if d.client %} · {{ d.client }}{% endif %}</a><span class="etiquette {{ d.statut|classe }}">{{ d.statut }}</span></div>
+      {% empty %}<span class="discret">Aucun dossier chez cet acheteur.</span>{% endfor %}
+      {% if retours %}<div class="biblio-sous-titre">Leçons</div>
+      {% for r in retours %}<a class="biblio-lecon" href="{% url 'bibliotheque:fiche' 'retour' r.pk %}">« {{ r.dossier_nom }} » {{ r.resultat|lower }}{% if r.lecon %} : {{ r.lecon }}{% endif %}</a>{% endfor %}{% endif %}
+    </section>
+    {% include "bibliotheque/_historique.html" %}
+  </aside>
+</div>
+{% endblock %}

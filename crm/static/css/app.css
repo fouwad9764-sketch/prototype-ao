@@ -333,3 +333,21 @@ details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; f
   .ligne-facture { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .ligne-facture label:first-child { grid-column: 1 / -1; }
 }
+
+/* Bibliothèque */
+.biblio-onglets { margin-bottom: 14px; flex-wrap: wrap; }
+.biblio-recherche select { min-height: 40px; max-width: 220px; }
+.biblio-carte { display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; }
+@media (hover: hover) { .biblio-carte:hover { border-color: var(--accent); } }
+.biblio-titre { font-size: 17px; }
+.biblio-extrait { font-size: 14px; color: var(--texte-2); line-height: 1.45; }
+.biblio-texte { white-space: pre-line; line-height: 1.6; }
+.biblio-sous-titre { font-size: 12px; font-weight: 700; color: var(--gris); text-transform: uppercase; letter-spacing: .5px; margin-top: 4px; }
+.biblio-lecon { display: block; font-size: 14px; line-height: 1.45; background: var(--alerte-doux); color: var(--encre); border-radius: 10px; padding: 10px 12px; text-decoration: none; }
+.biblio-ponderation { display: flex; height: 34px; border-radius: 10px; overflow: hidden; font-size: 13px; font-weight: 600; }
+.biblio-ponderation > div { display: flex; align-items: center; justify-content: center; white-space: nowrap; min-width: 0; }
+.biblio-ponderation .prix { background: var(--alerte-doux); color: var(--encre); }
+.biblio-ponderation .technique { background: var(--accent); color: #fff; }
+.separe { border-top: 1px solid var(--bord); padding-top: 14px; margin-top: 4px; }
+.btn.danger-contour { border-color: var(--danger-doux); color: var(--danger); }
+@media (max-width: 600px) { .biblio-recherche select { max-width: none; flex: 1 1 45%; } }

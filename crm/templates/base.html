@@ -14,12 +14,13 @@
   <nav class="poles" aria-label="Pôles">
     {% if acces_marches %}
     <div class="groupe-menu">
-      <button type="button" class="pole {% if espace != 'rh' and espace != 'facturation' and vue or espace == 'clients' or espace == 'courrier' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
+      <button type="button" class="pole {% if espace != 'rh' and espace != 'facturation' and vue or espace == 'clients' or espace == 'courrier' or espace == 'bibliotheque' %}actif{% endif %}" aria-expanded="false" aria-controls="menu-mp">
         Marchés publics{% if nb_mails_a_traiter %} <span class="badge-compte" title="Mails à traiter">{{ nb_mails_a_traiter }}</span>{% endif %} <span class="fleche" aria-hidden="true">▾</span></button>
       <div class="menu-deroulant" id="menu-mp" hidden>
         <a class="{% if vue == 'veille' %}actif{% endif %}" href="{% url 'marches:veille' %}">Veille</a>
         <a class="{% if vue == 'dossiers' %}actif{% endif %}" href="{% url 'marches:dossiers' %}">Dossiers</a>
         <a class="{% if vue == 'suivi' %}actif{% endif %}" href="{% url 'marches:suivi' %}">Suivi</a>
+        <a class="{% if espace == 'bibliotheque' %}actif{% endif %}" href="{% url 'bibliotheque:liste' %}">Bibliothèque</a>
         <hr>
         <a class="{% if espace == 'clients' %}actif{% endif %}" href="{% url 'clients:liste' %}">Clients</a>
         <a class="{% if espace == 'courrier' %}actif{% endif %}" href="{% url 'courrier:liste' %}">Courrier{% if nb_mails_a_traiter %} <span class="badge-compte">{{ nb_mails_a_traiter }}</span>{% endif %}</a>

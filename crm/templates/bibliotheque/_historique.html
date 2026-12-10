@@ -1,0 +1,5 @@
+<section class="carte pile">
+  <h2 style="margin:0">Historique</h2>
+  {% for m in historique %}<div style="font-size:14px">{{ m.quand|date:"j F Y, H:i" }} · {{ m.par.username|default:"—" }} · {{ m.action|lower }}{% if m.detail %} — {{ m.detail|lower }}{% endif %}</div>
+  {% empty %}<div class="discret">Rien de noté pour l'instant.</div>{% endfor %}
+</section>

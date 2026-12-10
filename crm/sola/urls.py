@@ -30,6 +30,7 @@ urlpatterns = [
     path("courrier/", include("courrier.urls")),
     path("rh/", include("rh.urls")),
     path("facturation/", include("facturation.urls")),
+    path("bibliotheque/", include("bibliotheque.urls")),
     path("administration/", admin.site.urls),
 ]
 if settings.DEBUG:

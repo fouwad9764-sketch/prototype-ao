@@ -1,0 +1,46 @@
+{% extends "base.html" %}{% load sola %}
+{% block titre %}{{ objet.titre }}{% endblock %}
+{% block fil %} › Marchés publics › <a href="{% url 'bibliotheque:liste' %}">Bibliothèque</a> › <strong>Réponse type</strong>{% endblock %}
+{% block contenu %}
+<div class="col-large">
+  <section class="carte pile">
+    <div class="barre" style="margin:0;gap:6px"><span class="etiquette accent">{{ objet.rubrique }}</span><span class="etiquette">{{ objet.secteur }}</span></div>
+    <h1 style="margin:0">{{ objet.titre }}</h1>
+    <div id="texte-reponse" class="biblio-texte">{{ objet.texte }}</div>
+    <div class="barre separe">
+      <button class="btn principal" type="button" id="copier-reponse"
+        hx-post="{% url 'bibliotheque:copiee' objet.pk %}" hx-trigger="copie" hx-target="#compteur" hx-swap="innerHTML">Copier dans mon mémoire</button>
+      {% include "bibliotheque/_boutons.html" %}
+      <span class="pousse discret"><span id="compteur">Copiée {{ objet.nb_utilisations }} fois</span> · mise à jour le {{ objet.maj_le|date:"j F Y" }}</span>
+    </div>
+    <div id="copie-ok" class="encadre" hidden style="margin:0">Texte copié : colle-le dans ton mémoire (appui long › Coller).</div>
+  </section>
+  <aside class="pile" style="gap:16px">
+    <section class="carte pile">
+      <h2 style="margin:0">Fiches liées</h2>
+      <div class="biblio-sous-titre">Client{{ objet.clients.count|pluralize }} d'origine</div>
+      {% for c in objet.clients.all %}<a href="{{ c.get_absolute_url }}">{{ c.nom }}</a>{% empty %}<span class="discret">Aucun</span>{% endfor %}
+      <div class="biblio-sous-titre">Utilisée dans</div>
+      {% for d in dossiers %}<div class="barre" style="margin:0;justify-content:space-between;flex-wrap:nowrap"><a href="{{ d.get_absolute_url }}">{{ d.nom }}{% if d.fiche_acheteur %} · {{ d.fiche_acheteur }}{% endif %}</a><span class="etiquette {{ d.statut|classe }}">{{ d.statut }}</span></div>
+      {% empty %}<span class="discret">Aucun dossier pour l'instant.</span>{% endfor %}
+      {% if lecons %}<div class="biblio-sous-titre">Leçon{{ lecons|length|pluralize }} liée{{ lecons|length|pluralize }}</div>
+      {% for r in lecons %}<a class="biblio-lecon" href="{% url 'bibliotheque:fiche' 'retour' r.pk %}">« {{ r.dossier_nom }} » {{ r.resultat|lower }}{% if r.raison %} ({{ r.raison|lower }}){% endif %}{% if r.lecon %} : {{ r.lecon }}{% endif %}</a>{% endfor %}{% endif %}
+    </section>
+    {% include "bibliotheque/_historique.html" %}
+  </aside>
+</div>
+<script>
+(function () {
+  var b = document.getElementById("copier-reponse");
+  b.addEventListener("click", function () {
+    var t = document.getElementById("texte-reponse").innerText;
+    function ok() { document.getElementById("copie-ok").hidden = false; htmx.trigger(b, "copie"); }
+    function secours() {
+      var z = document.createElement("textarea"); z.value = t; document.body.appendChild(z); z.select();
+      document.execCommand("copy"); z.remove(); ok();
+    }
+    if (navigator.clipboard) { navigator.clipboard.writeText(t).then(ok, secours); } else { secours(); }
+  });
+})();
+</script>
+{% endblock %}

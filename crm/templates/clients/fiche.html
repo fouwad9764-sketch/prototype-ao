@@ -25,6 +25,15 @@
   {% endif %}
 </section>
 
+<section class="carte pile" style="margin-bottom:16px" id="bibliotheque">
+  <div class="barre" style="margin:0"><h2 style="margin:0">Bibliothèque</h2>
+    <a class="btn petit pousse" href="{% url 'bibliotheque:nouvelle' 'reponse' %}?client={{ c.pk }}">+ Réponse type pour ce client</a></div>
+  {% if reponses_types or retours %}
+  {% for r in reponses_types %}<div><a href="{% url 'bibliotheque:fiche' 'reponse' r.pk %}">{{ r.titre }}</a> <span class="discret">{{ r.rubrique }} · copiée {{ r.nb_utilisations }} fois</span></div>{% endfor %}
+  {% for r in retours %}<a class="biblio-lecon" href="{% url 'bibliotheque:fiche' 'retour' r.pk %}">« {{ r.dossier_nom }} » {{ r.resultat|lower }}{% if r.lecon %} : {{ r.lecon }}{% endif %}</a>{% endfor %}
+  {% else %}<span class="discret">Aucune réponse type ni retour d'expérience pour ce client.</span>{% endif %}
+</section>
+
 <div class="col-large">
   <section class="carte" id="coffre">
     <div class="barre"><h2 style="margin:0">Coffre de documents</h2>

@@ -6,7 +6,7 @@
   <div style="flex:1;min-width:0">
     <h1>{{ d.nom }}</h1>
     <div style="font-size:14px;color:var(--texte-2)">Client : {% if d.client %}<a href="{{ d.client.get_absolute_url }}">{{ d.client.nom }}</a>{% else %}<strong style="color:var(--danger)">à rattacher</strong>{% endif %}
-      · Acheteur : {{ d.acheteur|default:"—" }} · Date limite : {% if d.date_limite %}<strong {% if d.date_limite|urgent and d.a_travailler %}style="color:var(--alerte)"{% endif %}>{{ d.date_limite|date:"j F Y" }} ({{ d.date_limite|jours }})</strong>{% else %}—{% endif %}
+      · Acheteur : {% if d.fiche_acheteur %}<a href="{% url 'bibliotheque:fiche' 'acheteur' d.fiche_acheteur.pk %}">{{ d.acheteur|default:d.fiche_acheteur.nom }}</a>{% elif d.acheteur %}{{ d.acheteur }} <a class="discret" href="{% url 'bibliotheque:nouvelle' 'acheteur' %}?nom={{ d.acheteur|urlencode }}">(créer sa fiche)</a>{% else %}—{% endif %} · Date limite : {% if d.date_limite %}<strong {% if d.date_limite|urgent and d.a_travailler %}style="color:var(--alerte)"{% endif %}>{{ d.date_limite|date:"j F Y" }} ({{ d.date_limite|jours }})</strong>{% else %}—{% endif %}
       · <span class="etiquette {{ d.statut|classe }}">{{ d.statut }}</span>
       {% if d.avis.lien or d.plateforme|slice:":4" == "http" %}<div class="mt" style="margin-top:6px">{% if d.avis.lien %}<a class="btn petit contour" href="{{ d.avis.lien }}" target="_blank" rel="noopener">Voir l'annonce ↗</a>{% endif %}
         {% if d.plateforme|slice:":4" == "http" and d.plateforme != d.avis.lien %}<a class="btn petit" href="{{ d.plateforme }}" target="_blank" rel="noopener">Plateforme de dépôt ↗</a>{% endif %}</div>{% endif %}</div>
@@ -15,7 +15,8 @@
   <a class="btn" href="{% url 'marches:suivi_dossier' d.pk %}">Journal</a>
 </div>
 
-{% if not d.a_travailler %}<p class="encadre">Ce dossier est « {{ d.statut }} » : tout le travail de réponse est considéré comme fait. Son suivi se passe dans <a href="{% url 'marches:suivi_dossier' d.pk %}">Suivi</a>.</p>{% endif %}
+{% if not d.a_travailler %}<p class="encadre">Ce dossier est « {{ d.statut }} » : tout le travail de réponse est considéré comme fait. Son suivi se passe dans <a href="{% url 'marches:suivi_dossier' d.pk %}">Suivi</a>.
+  {% if d.retour_experience %} Retour d'expérience : <a href="{% url 'bibliotheque:fiche' 'retour' d.retour_experience.pk %}">le relire</a>.{% elif d.statut != "Déposé" %} <a href="{% url 'bibliotheque:nouvelle' 'retour' %}?dossier={{ d.pk }}">Écrire le retour d'expérience</a>.{% endif %}</p>{% endif %}
 
 <nav class="phases" aria-label="Étapes du dossier">
 {% for ph in phases %}
