@@ -1,0 +1,39 @@
+{% load sola %}<div class="pile biblio-suggestions">
+{% if vide %}
+  <p class="discret" style="margin:0">La Bibliothèque est encore vide : les suggestions apparaîtront dès qu'il y aura des <a href="{% url 'bibliotheque:liste' %}">réponses types ou des retours d'expérience</a>.</p>
+{% else %}
+  {% if erreur %}<p class="encadre" style="margin:0">Suggestions indisponibles pour l'instant ({{ erreur }}).</p>{% endif %}
+
+  {% if reponses or not erreur %}<div class="biblio-sous-titre">Réponses types les plus proches</div>{% endif %}
+  {% for r, score in reponses %}
+  <div class="biblio-suggestion">
+    <div style="flex:1;min-width:0"><a href="{% url 'bibliotheque:fiche' 'reponse' r.pk %}" style="font-weight:600">{{ r.titre }}</a>
+      <div class="discret">{{ r.rubrique }} · {{ r.secteur }} · copiée {{ r.nb_utilisations }} fois</div></div>
+    <textarea id="texte-sugg-{{ r.pk }}" hidden readonly>{{ r.texte }}</textarea>
+    <button class="btn petit contour" type="button" data-copier="#texte-sugg-{{ r.pk }}"
+      hx-post="{% url 'bibliotheque:copiee' r.pk %}" hx-trigger="copie" hx-swap="innerHTML"
+      {% if dossier %}hx-vals='{"dossier": "{{ dossier.pk }}"}'{% endif %}>Copier dans le mémoire</button>
+  </div>
+  {% empty %}{% if not erreur %}<span class="discret">Aucune réponse type assez proche de ce marché.</span>{% endif %}{% endfor %}
+
+  <div class="grille-2" style="gap:14px">
+    <div class="tuile pile" style="gap:8px">
+      <div class="biblio-sous-titre" style="margin:0">Acheteur</div>
+      {% if acheteur %}
+        <a href="{% url 'bibliotheque:fiche' 'acheteur' acheteur.pk %}" style="font-weight:600">{{ acheteur.nom }}</a>
+        <span class="discret">{% if acheteur.ponderation_prix is not None %}Prix {{ acheteur.ponderation_prix }} % · technique {{ acheteur.ponderation_technique|default:"?" }} %{% else %}Pondération inconnue{% endif %}{% if acheteur.plateforme %} · {{ acheteur.plateforme|truncatechars:40 }}{% endif %}</span>
+        {% if acheteur.notes %}<span style="font-size:14px">{{ acheteur.notes|truncatechars:160 }}</span>{% endif %}
+      {% elif nom_acheteur %}
+        <span>Pas encore de fiche pour <strong>{{ nom_acheteur }}</strong>.</span>
+        <a class="btn petit principal" style="align-self:flex-start" href="{% url 'bibliotheque:nouvelle' 'acheteur' %}?nom={{ nom_acheteur|urlencode }}">Créer la fiche acheteur</a>
+      {% else %}<span class="discret">Acheteur non indiqué.</span>{% endif %}
+    </div>
+    <div class="tuile pile" style="gap:8px">
+      <div class="biblio-sous-titre" style="margin:0">Retours de marchés proches</div>
+      {% for r, score in retours %}
+        <a class="biblio-lecon" href="{% url 'bibliotheque:fiche' 'retour' r.pk %}"><strong>{{ r.dossier_nom }}</strong> {{ r.resultat|lower }}{% if r.raison %} ({{ r.raison|lower }}){% endif %}{% if r.lecon %} : « {{ r.lecon|truncatechars:140 }} »{% endif %}{% if score is None %} <span class="discret">· même acheteur</span>{% endif %}</a>
+      {% empty %}<span class="discret">Aucun retour d'expérience proche.</span>{% endfor %}
+    </div>
+  </div>
+{% endif %}
+</div>

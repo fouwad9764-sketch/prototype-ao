@@ -246,6 +246,8 @@ def fausses_empreintes(textes):
 @mock.patch.object(ia, "empreintes", side_effect=fausses_empreintes)
 class RechercheParLeSens(TestCase):
     def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
         self.client.force_login(membre("fouwad"))
         self.bonne = ReponseType.objects.create(
             titre="Travaux sous tension dans un bâtiment ouvert au public", rubrique="Sécurité", secteur="BTP",
@@ -263,7 +265,7 @@ class RechercheParLeSens(TestCase):
         self.client.get("/bibliotheque/?q=tension")
         appels = faux.call_count
         self.client.get("/bibliotheque/?q=tension")
-        self.assertEqual(faux.call_count, appels + 1)  # seulement la question, les fiches sont déjà faites
+        self.assertEqual(faux.call_count, appels)  # fiches déjà faites, question gardée en mémoire
         with connection.cursor() as c:
             c.execute("SELECT empreinte FROM bibliotheque_reponsetype")
             self.assertTrue(all(v.startswith("fernet:") for (v,) in c.fetchall()))
@@ -280,3 +282,61 @@ class RechercheParLeSens(TestCase):
     def test_proches_pour_les_suggestions(self, faux):
         res = sens.proches("Rénovation électrique d'une école en activité", ReponseType.objects.all())
         self.assertEqual([f for f, _ in res], [self.bonne])
+
+
+@mock.patch.object(ia, "empreintes", side_effect=fausses_empreintes)
+class Suggestions(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.client.force_login(membre("fouwad"))
+        self.edm = Acheteur.objects.create(nom="EDM", ponderation_prix=40, ponderation_technique=60)
+        self.bonne = ReponseType.objects.create(titre="Travaux sous tension en site occupé", rubrique="Sécurité",
+                                                secteur="Électricité", texte="Consignation des circuits.")
+        ReponseType.objects.create(titre="Équipe de ménage", rubrique="Moyens humains", secteur="Services",
+                                   texte="Deux agents le soir.")
+        ancien = Dossier.objects.create(nom="Éclairage public", acheteur="EDM", statut="Perdu")
+        self.lecon = RetourExperience.objects.create(dossier=ancien, resultat="Perdu", raison="Prix",
+                                                     lecon="Préciser la durée des coupures.")
+        self.avis = Avis.objects.create(titre="Rénovation électrique d'un collège en activité", acheteur="EDM")
+        self.dossier = Dossier.objects.create(nom="Rénovation électrique du collège", acheteur="EDM", avis=self.avis)
+
+    def test_bloc_sur_le_dossier(self, _):
+        page = self.client.get(self.dossier.get_absolute_url())
+        self.assertContains(page, f"/bibliotheque/suggestions/dossier/{self.dossier.pk}/")
+        r = self.client.get(f"/bibliotheque/suggestions/dossier/{self.dossier.pk}/")
+        self.assertContains(r, "Travaux sous tension en site occupé")
+        self.assertNotContains(r, "Équipe de ménage")
+        self.assertContains(r, "Prix 40 %")
+        self.assertContains(r, "Préciser la durée des coupures.")
+        self.assertContains(r, "Consignation des circuits.")  # texte prêt à copier
+
+    def test_copier_depuis_le_dossier_le_relie(self, _):
+        r = self.client.post(f"/bibliotheque/reponse/{self.bonne.pk}/copiee/", {"dossier": self.dossier.pk})
+        self.assertContains(r, "Copiée 1 fois")
+        self.assertEqual(list(self.bonne.dossiers.all()), [self.dossier])
+
+    def test_bloc_sur_l_avis_sans_fiche_acheteur(self, _):
+        a = Avis.objects.create(titre="Câblage d'une mairie en activité", acheteur="Commune de Sada")
+        r = self.client.get(f"/bibliotheque/suggestions/avis/{a.pk}/")
+        self.assertContains(r, "Travaux sous tension")
+        self.assertContains(r, "Créer la fiche acheteur")
+        self.assertContains(r, "nom=Commune%20de%20Sada")
+
+    def test_un_seul_appel_pour_la_question(self, faux):
+        self.client.get(f"/bibliotheque/suggestions/dossier/{self.dossier.pk}/")
+        avant = faux.call_count
+        self.client.get(f"/bibliotheque/suggestions/dossier/{self.dossier.pk}/")
+        self.assertEqual(faux.call_count, avant)
+
+    def test_mistral_indisponible(self, faux):
+        faux.side_effect = ia.IAErreur("Clé absente")
+        r = self.client.get(f"/bibliotheque/suggestions/dossier/{self.dossier.pk}/")
+        self.assertContains(r, "Suggestions indisponibles")
+        self.assertContains(r, "Préciser la durée des coupures.")  # la leçon du même acheteur reste
+
+    def test_bibliotheque_vide(self, _):
+        ReponseType.objects.all().delete()
+        RetourExperience.objects.all().delete()
+        r = self.client.get(f"/bibliotheque/suggestions/avis/{self.avis.pk}/")
+        self.assertContains(r, "encore vide")

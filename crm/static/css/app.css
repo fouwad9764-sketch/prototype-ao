@@ -352,3 +352,7 @@ details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; f
 .btn.danger-contour { border-color: var(--danger-doux); color: var(--danger); }
 @media (max-width: 600px) { .biblio-recherche select { max-width: none; flex: 1 1 45%; } }
 .etiquette.sens { background: #ECE8FB; color: #4B3A99; }
+.biblio-suggestion { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--bord); border-radius: 10px; }
+.biblio-details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 14px; min-height: 36px; display: flex; align-items: center; }
+.biblio-details[open] { padding-bottom: 6px; }
+@media (max-width: 600px) { .biblio-suggestion { flex-direction: column; align-items: stretch; } }

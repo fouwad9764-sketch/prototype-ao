@@ -45,6 +45,18 @@ def mettre_a_jour(fiches) -> int:
     return len(a_faire)
 
 
+def empreinte_question(texte: str) -> list[float]:
+    """Empreinte d'une question ou d'un avis, gardée une heure en mémoire (même avis = pas de nouvel appel)."""
+    from django.core.cache import cache
+
+    cle = "sens:" + _cle(texte)
+    v = cache.get(cle)
+    if v is None:
+        v = ia.empreintes([texte])[0]
+        cache.set(cle, v, 3600)
+    return v
+
+
 def cosinus(a, b) -> float:
     pa = math.sqrt(sum(x * x for x in a))
     pb = math.sqrt(sum(x * x for x in b))
@@ -67,7 +79,7 @@ def classer(fiches, q: str, *, limite: int = 30):
     q_vec = None
     try:
         mettre_a_jour(fiches)
-        q_vec = ia.empreintes([q])[0]
+        q_vec = empreinte_question(q)
     except ia.IAErreur as exc:
         erreur = str(exc)
     notes = []
@@ -91,7 +103,7 @@ def proches(texte: str, fiches, *, n: int = 5):
     """Les n fiches les plus proches d'un texte (pour les suggestions de l'étape 4)."""
     fiches = list(fiches)
     mettre_a_jour(fiches)
-    q_vec = ia.empreintes([texte[:6000]])[0]
+    q_vec = empreinte_question(texte[:6000])
     notes = [(cosinus(q_vec, v), f) for f in fiches if (v := vecteur(f))]
     notes.sort(key=lambda x: -x[0])
     return [(f, s) for s, f in notes[:n] if s >= SEUIL]

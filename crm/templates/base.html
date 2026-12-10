@@ -115,6 +115,27 @@
   document.addEventListener("click", function (e) { if (!e.target.closest(".menu-deroulant")) fermer(null); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermer(null); });
 })();
+/* Boutons « Copier » : data-copier="#cible" copie le texte de la cible, puis déclenche l'événement
+   « copie » sur le bouton (pour compter l'utilisation avec hx-trigger="copie"). */
+document.addEventListener("click", function (e) {
+  var b = e.target.closest("[data-copier]");
+  if (!b) return;
+  var cible = document.querySelector(b.getAttribute("data-copier"));
+  if (!cible) return;
+  var t = cible.value !== undefined ? cible.value : cible.innerText;
+  function ok() {
+    var m = b.getAttribute("data-copie-ok") && document.querySelector(b.getAttribute("data-copie-ok"));
+    if (m) m.hidden = false;
+    if (window.htmx) htmx.trigger(b, "copie");
+  }
+  function secours() {
+    var z = document.createElement("textarea"); z.value = t; z.setAttribute("readonly", "");
+    z.style.position = "fixed"; z.style.opacity = "0"; document.body.appendChild(z); z.select();
+    try { document.execCommand("copy"); } catch (err) {}
+    z.remove(); ok();
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(t).then(ok, secours); } else { secours(); }
+});
 /* Les chiffres du tableau de bord se remplissent au chargement (sauf « Réduire les animations »). */
 (function () {
   if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;

@@ -13,6 +13,11 @@
     {% empty %}
       <div class="discret">Aucun client rapproché par les mots-clés.</div>
     {% endfor %}
+    <details class="biblio-details">
+      <summary>Suggestions de la Bibliothèque</summary>
+      <div hx-get="{% url 'bibliotheque:suggestions_avis' a.avis.pk %}" hx-trigger="toggle from:closest details once" hx-swap="outerHTML">
+        <p class="discret" style="margin:8px 0 0">Recherche dans la Bibliothèque…</p></div>
+    </details>
   </div>
   <div class="actions">
     {% if a.avis.statut == 'Dossier créé' %}

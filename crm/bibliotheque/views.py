@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.db.models import Count
+from django.db.models import Count, F
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -144,8 +144,29 @@ def supprimer(request, sorte, pk):
 
 @require_POST
 def copiee(request, pk):
-    """Le texte a été copié pour un mémoire : on compte l'utilisation."""
+    """Le texte a été copié pour un mémoire : on compte l'utilisation (et, depuis un dossier, on l'y relie)."""
     r = get_object_or_404(ReponseType, pk=pk)
-    ReponseType.objects.filter(pk=pk).update(nb_utilisations=r.nb_utilisations + 1)
+    ReponseType.objects.filter(pk=pk).update(nb_utilisations=F("nb_utilisations") + 1)
+    if (d := Dossier.objects.filter(pk=_entier(request.POST.get("dossier"))).first()):
+        r.dossiers.add(d)
     r.refresh_from_db()
     return HttpResponse(f"Copiée {r.nb_utilisations} fois")
+
+
+def suggestions_dossier(request, pk):
+    from . import suggestions
+
+    d = get_object_or_404(Dossier.objects.select_related("avis", "fiche_acheteur"), pk=pk)
+    ctx = suggestions.calculer(suggestions.texte_dossier(d), fiche_acheteur=d.fiche_acheteur,
+                               nom_acheteur=d.acheteur, dossier=d)
+    return render(request, "bibliotheque/_suggestions.html", ctx)
+
+
+def suggestions_avis(request, pk):
+    from marches.models import Avis
+
+    from . import suggestions
+
+    a = get_object_or_404(Avis.objects.select_related("fiche_acheteur"), pk=pk)
+    ctx = suggestions.calculer(suggestions.texte_avis(a), fiche_acheteur=a.fiche_acheteur, nom_acheteur=a.acheteur)
+    return render(request, "bibliotheque/_suggestions.html", ctx)

@@ -98,6 +98,15 @@
     {% if d.notes %}<h2 class="mt">Notes</h2><p style="white-space:pre-line">{{ d.notes }}</p>{% endif %}
   </aside>
 </div>
+
+{% if d.a_travailler %}
+<section class="carte pile mt" id="suggestions">
+  <div class="barre" style="margin:0"><h2 style="margin:0">Suggestions de la Bibliothèque</h2>
+    <span class="discret">trouvées d'après l'objet du marché et le texte de l'avis</span></div>
+  <div hx-get="{% url 'bibliotheque:suggestions_dossier' d.pk %}" hx-trigger="load" hx-swap="outerHTML">
+    <p class="discret" style="margin:0">Recherche dans la Bibliothèque…</p></div>
+</section>
+{% endif %}
 {% if phase == "Analyser" %}<div class="mt">{% include "marches/_analyse.html" %}</div>
 {% elif phase == "Rédiger" %}<div class="mt">{% include "marches/_rediger.html" %}</div>
 {% elif phase == "Déposer" %}<div class="mt pile">{% include "marches/_deposer.html" %}</div>{% endif %}
