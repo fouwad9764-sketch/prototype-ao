@@ -378,3 +378,30 @@ class IdeesEtSoucis(TestCase):
         self.client.force_login(membre("u"))
         r = self.client.post("/idees-et-soucis/nouveau/", {"texte": "x", "page": "https://ailleurs.example/"})
         self.assertEqual(r.url, "/idees-et-soucis/")
+
+
+class PageExpiree(TestCase):
+    """Un formulaire envoyé depuis un vieil onglet (jeton CSRF périmé) affiche une explication en français."""
+
+    def setUp(self):
+        from django.test import Client as Navigateur
+        self.nav = Navigateur(enforce_csrf_checks=True)
+        self.nav.force_login(membre("fouwad"))
+
+    def test_formulaire_perime(self):
+        r = self.nav.post("/idees-et-soucis/nouveau/", {"texte": "x"}, HTTP_REFERER="http://testserver/clients/")
+        self.assertEqual(r.status_code, 403)
+        self.assertContains(r, "restée ouverte trop longtemps", status_code=403)
+        self.assertContains(r, 'href="http://testserver/clients/"', status_code=403)
+        self.assertNotContains(r, "La vérification CSRF", status_code=403)
+
+    def test_retour_vers_un_autre_site_refuse(self):
+        r = self.nav.post("/idees-et-soucis/nouveau/", {"texte": "x"}, HTTP_REFERER="https://exemple.com/")
+        self.assertContains(r, 'href="/"', status_code=403)
+
+    def test_formulaire_htmx(self):
+        r = self.nav.post("/idees-et-soucis/nouveau/", {"texte": "x"}, HTTP_HX_REQUEST="true",
+                          HTTP_REFERER="http://testserver/clients/")
+        self.assertEqual(r["HX-Redirect"], "/page-expiree/?retour=http%3A%2F%2Ftestserver%2Fclients%2F")
+        r = self.nav.get(r["HX-Redirect"])
+        self.assertContains(r, 'href="http://testserver/clients/"')

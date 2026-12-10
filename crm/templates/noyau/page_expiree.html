@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titre %}Page trop ancienne{% endblock %}
+{% block fil_complet %}{% endblock %}
+{% block contenu %}
+<div class="carte pile" style="max-width:620px">
+  <h1 style="margin:0">Cette page était restée ouverte trop longtemps</h1>
+  <p style="margin:0">Par sécurité, l'appli n'accepte un formulaire que s'il vient d'une page récente. Celle-ci date d'avant ta dernière connexion (ou d'un autre onglet), donc ce que tu viens d'envoyer <strong>n'a pas été enregistré</strong>.</p>
+  <p style="margin:0">Reviens à la page, recharge-la, puis refais ton action.{% if not user.is_authenticated %} Il faudra peut-être te reconnecter.{% endif %}</p>
+  <div class="barre" style="margin:0">
+    <a class="btn principal" href="{{ retour }}">Revenir à la page</a>
+    {% if retour != accueil %}<a class="btn" href="{{ accueil }}">Accueil</a>{% endif %}
+  </div>
+</div>
+{% endblock %}

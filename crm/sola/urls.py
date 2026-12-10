@@ -9,6 +9,7 @@ from noyau import views as noyau
 urlpatterns = [
     path("", noyau.tableau_de_bord, name="tableau_de_bord"),
     path("sante/", noyau.sante, name="sante"),
+    path("page-expiree/", noyau.page_expiree, name="page_expiree"),
     path("connexion/", auth_views.LoginView.as_view(template_name="noyau/connexion.html",
                                                    redirect_authenticated_user=True), name="connexion"),
     path("deconnexion/", auth_views.LogoutView.as_view(), name="deconnexion"),

@@ -278,3 +278,26 @@ def retour_traite(request, pk):
         r.statut, r.traite_le = Retour.NOUVEAU, None
     r.save(update_fields=["statut", "traite_le"])
     return redirect("retours")
+
+
+def page_expiree(request, reason=""):
+    """Remplace la page technique « Vérification CSRF échouée » par une explication en français.
+
+    Cas habituel : un onglet resté ouvert depuis avant la dernière connexion.
+    Sert aussi de page normale (GET /page-expiree/?retour=…) pour les formulaires HTMX."""
+    from urllib.parse import quote
+
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    accueil = reverse("tableau_de_bord")
+    retour = request.GET.get("retour", "") if request.method == "GET" else request.META.get("HTTP_REFERER", "")
+    if not url_has_allowed_host_and_scheme(retour, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        retour = accueil
+    if request.method != "GET" and request.headers.get("HX-Request"):
+        # Formulaire HTMX : on affiche l'explication en pleine page plutôt que dans un morceau de page.
+        reponse = HttpResponse(status=403)
+        reponse["HX-Redirect"] = reverse("page_expiree") + "?retour=" + quote(retour, safe="")
+        return reponse
+    return render(request, "noyau/page_expiree.html", {"retour": retour, "accueil": accueil},
+                  status=200 if request.method == "GET" else 403)

@@ -160,6 +160,7 @@ if not DEBUG:
     SECURE_HSTS_SECONDS = 3600
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
+CSRF_FAILURE_VIEW = "noyau.views.page_expiree"  # page en français au lieu de « CSRF échoué »
 SESSION_COOKIE_AGE = 60 * 60 * 12  # 12 h : on reste connecté la journée.
 
 DELAI_MIN_JOURS = 10
