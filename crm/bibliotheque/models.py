@@ -30,7 +30,23 @@ def normaliser(nom) -> str:
 SECTEURS = ["BTP", "Électricité", "Restauration", "Commerce", "Services", "Autre"]
 
 
-class Acheteur(models.Model):
+class AvecEmpreinte(models.Model):
+    """Fiche dont le texte a une « empreinte de sens » Mistral (embedding), pour la recherche par le sens.
+
+    L'empreinte est chiffrée comme le texte ; `empreinte_cle` dit de quel texte elle vient, pour savoir
+    quand la recalculer (voir sens.py)."""
+
+    empreinte = TexteChiffre(blank=True, editable=False)
+    empreinte_cle = models.CharField(max_length=64, blank=True, editable=False)
+
+    class Meta:
+        abstract = True
+
+    def texte_sens(self) -> str:
+        raise NotImplementedError
+
+
+class Acheteur(AvecEmpreinte):
     """Fiche acheteur : un acheteur public et ce qu'on a appris de lui."""
 
     TYPES = ["Commune", "Intercommunalité", "Département", "État", "Établissement public", "Entreprise publique"]
@@ -64,6 +80,9 @@ class Acheteur(models.Model):
         super().save(*args, **kwargs)
         self.rattacher_orphelins()
 
+    def texte_sens(self):
+        return "\n".join(x for x in (self.nom, self.type, self.plateforme, self.pieces_exigees, self.notes) if x)
+
     @classmethod
     def trouver(cls, nom):
         cle = normaliser(nom)
@@ -89,7 +108,7 @@ class Acheteur(models.Model):
         return RetourExperience.objects.filter(dossier__fiche_acheteur=self).select_related("dossier")
 
 
-class ReponseType(models.Model):
+class ReponseType(AvecEmpreinte):
     """Un morceau de mémoire technique réutilisable."""
 
     RUBRIQUES = ["Moyens humains", "Moyens matériels", "Méthodologie", "Planning", "Sécurité", "Environnement",
@@ -117,8 +136,11 @@ class ReponseType(models.Model):
     def __str__(self):
         return self.titre
 
+    def texte_sens(self):
+        return f"{self.titre}\nRubrique : {self.rubrique}. Secteur : {self.secteur}.\n{self.texte}"
 
-class RetourExperience(models.Model):
+
+class RetourExperience(AvecEmpreinte):
     """La leçon d'un dossier terminé. Une seule par dossier ; elle reste si le dossier est supprimé."""
 
     GAGNE, PERDU, SANS_SUITE, NO_GO = "Gagné", "Perdu", "Sans suite", "No-go"
@@ -152,6 +174,10 @@ class RetourExperience(models.Model):
         if self.dossier_id:
             self.dossier_nom = self.dossier.nom[:300]
         super().save(*args, **kwargs)
+
+    def texte_sens(self):
+        parties = [self.dossier_nom, f"Résultat : {self.resultat}", self.raison, self.raison_precision, self.lecon]
+        return "\n".join(x for x in parties if x)
 
     @property
     def client(self):

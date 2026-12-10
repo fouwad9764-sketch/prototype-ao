@@ -1,10 +1,12 @@
 from importlib import import_module
+from unittest import mock
 
 from django.apps import apps as django_apps
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase
 
-from bibliotheque import services
+from bibliotheque import sens, services
+from noyau import ia
 from bibliotheque.models import Acheteur, Modification, ReponseType, RetourExperience, normaliser
 from clients.models import Client
 from marches.models import Avis, Dossier
@@ -175,7 +177,8 @@ class Ecrans(TestCase):
         self.assertEqual(Modification.de(rt).first().detail, "Modifié : titre")
         self.assertContains(self.client.get(f"/bibliotheque/reponse/{rt.pk}/"), "modifié : titre")
 
-    def test_recherche_par_mots_cles_et_filtres(self):
+    @mock.patch.object(ia, "empreintes", side_effect=ia.IAErreur("clé absente"))
+    def test_recherche_par_mots_cles_et_filtres(self, _):
         ReponseType.objects.create(titre="Chantier électrique en site occupé", texte="Coupures planifiées",
                                    rubrique="Méthodologie", secteur="Électricité")
         ReponseType.objects.create(titre="Équipe de nettoyage", texte="Deux agents", rubrique="Moyens humains",
@@ -185,6 +188,7 @@ class Ecrans(TestCase):
         self.assertNotContains(r, "Équipe de nettoyage")
         r = self.client.get("/bibliotheque/?q=coupures")  # cherche aussi dans le texte (chiffré en base)
         self.assertContains(r, "Chantier électrique")
+        self.assertContains(r, "Recherche par le sens indisponible")
         r = self.client.get("/bibliotheque/?secteur=Services")
         self.assertContains(r, "Équipe de nettoyage")
         self.assertNotContains(r, "Chantier électrique")
@@ -227,3 +231,52 @@ class Ecrans(TestCase):
     def test_reserve_au_pole_marches(self):
         self.client.force_login(membre("zaina", poles=("facturation",)))
         self.assertEqual(self.client.get("/bibliotheque/").status_code, 403)
+
+
+def fausses_empreintes(textes):
+    """Faux Mistral : une dimension par idée (électricité, lieu occupé, nettoyage)."""
+    idees = [("electri", "tension", "cablage"), ("occupe", "ouvert au public", "en activite"), ("nettoy", "menage")]
+    sortie = []
+    for t in textes:
+        t = normaliser(t)
+        sortie.append([1.0 if any(m in t for m in mots) else 0.0 for mots in idees] + [0.05])
+    return sortie
+
+
+@mock.patch.object(ia, "empreintes", side_effect=fausses_empreintes)
+class RechercheParLeSens(TestCase):
+    def setUp(self):
+        self.client.force_login(membre("fouwad"))
+        self.bonne = ReponseType.objects.create(
+            titre="Travaux sous tension dans un bâtiment ouvert au public", rubrique="Sécurité", secteur="BTP",
+            texte="Consignation des circuits pendant les heures d'ouverture.")
+        self.autre = ReponseType.objects.create(titre="Équipe de ménage", rubrique="Moyens humains",
+                                                secteur="Services", texte="Deux agents le soir.")
+
+    def test_retrouve_la_bonne_reponse_avec_d_autres_mots(self, faux):
+        r = self.client.get("/bibliotheque/?q=électricité+site+occupé")
+        self.assertContains(r, "Travaux sous tension")
+        self.assertContains(r, "Proche par le sens")
+        self.assertNotContains(r, "Équipe de ménage")
+
+    def test_empreintes_calculees_une_seule_fois_et_chiffrees(self, faux):
+        self.client.get("/bibliotheque/?q=tension")
+        appels = faux.call_count
+        self.client.get("/bibliotheque/?q=tension")
+        self.assertEqual(faux.call_count, appels + 1)  # seulement la question, les fiches sont déjà faites
+        with connection.cursor() as c:
+            c.execute("SELECT empreinte FROM bibliotheque_reponsetype")
+            self.assertTrue(all(v.startswith("fernet:") for (v,) in c.fetchall()))
+
+    def test_texte_modifie_empreinte_recalculee_sans_toucher_au_journal(self, faux):
+        sens.mettre_a_jour(ReponseType.objects.all())
+        maj = ReponseType.objects.get(pk=self.autre.pk).maj_le
+        self.autre.texte = "Nettoyage des locaux électriques"
+        self.autre.save()
+        self.assertEqual(sens.mettre_a_jour(ReponseType.objects.all()), 1)
+        self.assertFalse(Modification.objects.exists())
+        self.assertGreaterEqual(ReponseType.objects.get(pk=self.autre.pk).maj_le, maj)
+
+    def test_proches_pour_les_suggestions(self, faux):
+        res = sens.proches("Rénovation électrique d'une école en activité", ReponseType.objects.all())
+        self.assertEqual([f for f, _ in res], [self.bonne])

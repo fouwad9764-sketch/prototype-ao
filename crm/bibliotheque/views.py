@@ -8,9 +8,9 @@ from django.views.decorators.http import require_POST
 from clients.models import Client
 from marches.models import Dossier
 
-from . import services
+from . import sens, services
 from .forms import AcheteurForm, ReponseTypeForm, RetourForm
-from .models import SECTEURS, Acheteur, Modification, ReponseType, RetourExperience, normaliser
+from .models import SECTEURS, Acheteur, Modification, ReponseType, RetourExperience
 
 SORTES = {
     "reponse": {"modele": ReponseType, "form": ReponseTypeForm, "nom": "réponse type", "onglet": "reponses"},
@@ -31,23 +31,6 @@ def _entier(valeur):
         return int(valeur)
     except (TypeError, ValueError):
         return None
-
-
-def chercher(fiches, q, texte_de):
-    """Recherche par mots-clés (accents et majuscules ignorés), les fiches qui ont le plus de mots en premier.
-
-    Les textes sont chiffrés en base : la recherche se fait donc ici, dans l'appli."""
-    mots = [m for m in normaliser(q).split() if len(m) > 1]
-    if not mots:
-        return list(fiches)
-    notees = []
-    for f in fiches:
-        t = normaliser(texte_de(f))
-        score = sum(1 for m in mots if m in t)
-        if score:
-            notees.append((score, f))
-    notees.sort(key=lambda x: -x[0])
-    return [f for _, f in notees]
 
 
 def liste(request):
@@ -73,12 +56,11 @@ def liste(request):
             qs = qs.filter(clients=client_id)
         if acheteur_id:
             qs = qs.filter(dossiers__fiche_acheteur=acheteur_id)
-        fiches = chercher(qs.distinct(), q, lambda r: f"{r.titre} {r.rubrique} {r.secteur} {r.texte}")
+        qs = qs.distinct()
     elif onglet == "acheteurs":
         qs = Acheteur.objects.annotate(nb_dossiers=Count("dossiers"))
         if f["type"]:
             qs = qs.filter(type=f["type"])
-        fiches = chercher(qs, q, lambda a: f"{a.nom} {a.type} {a.plateforme} {a.pieces_exigees} {a.notes}")
     else:
         qs = RetourExperience.objects.select_related("dossier__client", "dossier__fiche_acheteur")
         if f["resultat"]:
@@ -87,8 +69,10 @@ def liste(request):
             qs = qs.filter(dossier__client=client_id)
         if acheteur_id:
             qs = qs.filter(dossier__fiche_acheteur=acheteur_id)
-        fiches = chercher(qs, q, lambda r: f"{r.dossier_nom} {r.resultat} {r.raison} {r.raison_precision} {r.lecon}")
-    ctx["fiches"] = fiches
+    if q:
+        ctx["resultats"], ctx["erreur_sens"] = sens.classer(qs, q)
+    else:
+        ctx["resultats"] = [{"fiche": x} for x in qs]
     ctx["filtre_actif"] = bool(q or any(f.values()))
     return render(request, "bibliotheque/liste.html", ctx)
 

@@ -351,3 +351,4 @@ details.partie textarea, #mail textarea { width: 100%; box-sizing: border-box; f
 .separe { border-top: 1px solid var(--bord); padding-top: 14px; margin-top: 4px; }
 .btn.danger-contour { border-color: var(--danger-doux); color: var(--danger); }
 @media (max-width: 600px) { .biblio-recherche select { max-width: none; flex: 1 1 45%; } }
+.etiquette.sens { background: #ECE8FB; color: #4B3A99; }

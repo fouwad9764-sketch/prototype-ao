@@ -41,35 +41,36 @@
       <label class="sr-only" for="f-acheteur">Acheteur</label>
       <select id="f-acheteur" name="acheteur" onchange="this.form.submit()"><option value="">Acheteur : tous</option>{% for a in acheteurs %}<option value="{{ a.pk }}" {% if f.acheteur == a.pk|stringformat:"s" %}selected{% endif %}>{{ a.nom }}</option>{% endfor %}</select>
     {% endif %}
-    <span class="pousse discret">{{ fiches|length }} résultat{{ fiches|length|pluralize }}{% if q %} · ceux qui ont le plus de tes mots en premier{% endif %}</span>
+    <span class="pousse discret">{{ resultats|length }} résultat{{ resultats|length|pluralize }}{% if q %}{% if erreur_sens %} · par mots exacts seulement{% else %} · les plus proches en premier, même avec d'autres mots{% endif %}{% endif %}</span>
     {% if filtre_actif %}<a class="btn lien" href="?onglet={{ onglet }}">Tout effacer</a>{% endif %}
   </div>
 </form>
 
 <div class="grille-2 mt">
-{% for x in fiches %}
+{% if erreur_sens %}<p class="encadre" style="grid-column:1/-1;margin:0">Recherche par le sens indisponible pour l'instant ({{ erreur_sens }}). Les résultats ci-dessous contiennent tes mots exacts.</p>{% endif %}
+{% for r in resultats %}{% with x=r.fiche %}
   {% if onglet == "reponses" %}
   <a class="carte biblio-carte" href="{% url 'bibliotheque:fiche' 'reponse' x.pk %}">
-    <span class="barre" style="margin:0;gap:6px"><span class="etiquette accent">{{ x.rubrique }}</span><span class="etiquette">{{ x.secteur }}</span></span>
+    <span class="barre" style="margin:0;gap:6px"><span class="etiquette accent">{{ x.rubrique }}</span><span class="etiquette">{{ x.secteur }}</span>{% if r.mots %}<span class="etiquette alerte">Mots exacts</span>{% elif r.sens %}<span class="etiquette sens">Proche par le sens</span>{% endif %}</span>
     <strong class="biblio-titre">{{ x.titre }}</strong>
     <span class="biblio-extrait">{{ x.texte|truncatechars:170 }}</span>
     <span class="discret">{% with cl=x.clients.all %}{% if cl %}Client{{ cl|length|pluralize }} : {{ cl|join:", " }} · {% endif %}{% endwith %}copiée {{ x.nb_utilisations }} fois · mise à jour le {{ x.maj_le|date:"j F" }}</span>
   </a>
   {% elif onglet == "acheteurs" %}
   <a class="carte biblio-carte" href="{% url 'bibliotheque:fiche' 'acheteur' x.pk %}">
-    <span class="barre" style="margin:0;gap:6px">{% if x.type %}<span class="etiquette accent">{{ x.type }}</span>{% else %}<span class="etiquette alerte">Type à compléter</span>{% endif %}</span>
+    <span class="barre" style="margin:0;gap:6px">{% if x.type %}<span class="etiquette accent">{{ x.type }}</span>{% else %}<span class="etiquette alerte">Type à compléter</span>{% endif %}{% if r.mots %}<span class="etiquette alerte">Mots exacts</span>{% elif r.sens %}<span class="etiquette sens">Proche par le sens</span>{% endif %}</span>
     <strong class="biblio-titre">{{ x.nom }}</strong>
     <span class="discret">{% if x.ponderation_prix is not None %}Prix {{ x.ponderation_prix }} % · technique {{ x.ponderation_technique|default:"?" }} % · {% endif %}{% if x.plateforme %}{{ x.plateforme|truncatechars:50 }} · {% endif %}{{ x.nb_dossiers }} dossier{{ x.nb_dossiers|pluralize }}</span>
   </a>
   {% else %}
   <a class="carte biblio-carte" href="{% url 'bibliotheque:fiche' 'retour' x.pk %}">
-    <span class="barre" style="margin:0;gap:6px"><span class="etiquette {{ x.resultat|classe }}">{{ x.resultat }}</span>{% if x.raison %}<span class="etiquette">{{ x.raison }}</span>{% endif %}</span>
+    <span class="barre" style="margin:0;gap:6px"><span class="etiquette {{ x.resultat|classe }}">{{ x.resultat }}</span>{% if x.raison %}<span class="etiquette">{{ x.raison }}</span>{% endif %}{% if r.mots %}<span class="etiquette alerte">Mots exacts</span>{% elif r.sens %}<span class="etiquette sens">Proche par le sens</span>{% endif %}</span>
     <strong class="biblio-titre">{{ x.dossier_nom }}</strong>
     {% if x.lecon %}<span class="biblio-extrait">« {{ x.lecon|truncatechars:170 }} »</span>{% endif %}
     <span class="discret">{% if x.dossier.client %}{{ x.dossier.client }} · {% endif %}{% if x.dossier.fiche_acheteur %}{{ x.dossier.fiche_acheteur }} · {% endif %}{% if x.note %}note {{ x.note }} · {% endif %}{% if x.rang %}rang {{ x.rang }}{% endif %}</span>
   </a>
   {% endif %}
-{% empty %}
+{% endwith %}{% empty %}
   <div class="carte" style="grid-column:1/-1">
     {% if filtre_actif %}Rien ne correspond. <a href="?onglet={{ onglet }}">Tout effacer</a>
     {% elif onglet == "reponses" %}Pas encore de réponse type. Garde ici les morceaux de mémoire qui ont bien marché : la prochaine fois, ils seront prêts.

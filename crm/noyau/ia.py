@@ -75,3 +75,29 @@ def demander(prompt: str, *, json_attendu: bool = False, tentatives: int = 3, de
             continue
         raise IAErreur(f"Erreur Mistral {rep.status_code} : {rep.text[:200]}")
     raise IAErreur("Mistral n'a pas répondu après plusieurs essais.")
+
+
+URL_EMPREINTES = "https://api.mistral.ai/v1/embeddings"
+MODELE_EMPREINTES = os.getenv("MISTRAL_MODELE_EMPREINTES", "mistral-embed")
+
+
+def empreintes(textes: list[str], *, delai: int = 60) -> list[list[float]]:
+    """Convertit des textes en « empreintes de sens » (embeddings) : deux textes qui disent la même chose
+    avec d'autres mots ont des empreintes proches. Un seul appel pour toute la liste (par paquets de 32)."""
+    if not cle():
+        raise IAErreur("La clé Mistral (MISTRAL_API_KEY) n'est pas configurée sur l'hébergement.")
+    resultat = []
+    for i in range(0, len(textes), 32):
+        paquet = [t[:6000] or " " for t in textes[i:i + 32]]
+        try:
+            rep = requests.post(URL_EMPREINTES, headers={"Authorization": f"Bearer {cle()}"},
+                                json={"model": MODELE_EMPREINTES, "input": paquet}, timeout=delai)
+        except requests.RequestException as exc:
+            raise IAErreur(f"Connexion à Mistral impossible ({exc.__class__.__name__}).") from exc
+        if rep.status_code == 401:
+            raise IAErreur("Clé Mistral refusée : vérifie la variable MISTRAL_API_KEY.")
+        if rep.status_code != 200:
+            raise IAErreur(f"Erreur Mistral {rep.status_code} : {rep.text[:200]}")
+        donnees = sorted(rep.json()["data"], key=lambda d: d.get("index", 0))
+        resultat += [d["embedding"] for d in donnees]
+    return resultat
